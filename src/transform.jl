@@ -1,0 +1,240 @@
+abstract type AbstractTransform end
+
+
+"""
+Linear transformation between pixel and intermediate world coordinates,
+combining a translation to the reference pixel, a matrix encoding rotation
+and skew, and a per-axis scale factor.
+
+See Greisen & Calabretta 2002, section 2.1, Eq. (3).
+"""
+struct Affine{Vs<:AbstractVector{<:Real}, M<:AbstractMatrix{<:Real}, Vc<:AbstractVector{<:Real}} <: AbstractTransform
+    "Pixel coordinates of the reference point"
+    shift::Vs
+    "Linear transformation matrix, e.g. rotation and skew"
+    shear::M
+    "Coordinate increment per axis at the reference point"
+    scale::Vc
+    "Inverse of `shear`, cached at construction since `forward` needs it on every call"
+    invshear::M
+
+    function Affine(shift::Vs, shear::M, scale::Vc) where
+        {Vs<:AbstractVector{<:Real}, M<:AbstractMatrix{<:Real}, Vc<:AbstractVector{<:Real}}
+        return new{Vs,M,Vc}(shift, shear, scale, inv(shear))
+    end
+end
+
+"""
+Functor applying the forward direction of an [`Affine`](@ref) transform
+(world to pixel coordinates). Accepts either a vector or a NamedTuple; since
+`Affine` is dimension-generic rather than fixed to a particular axis naming,
+the NamedTuple form reuses whatever field names it is given, e.g.
+`affine(a)((x=.., y=..))` returns `(x=.., y=..)`. Registered with
+`InverseFunctions.jl` so that `inverse(affine(a)) == affine_inv(a)`.
+"""
+struct affine{T<:Affine}
+    transform::T
+end
+function (f::affine)(world::AbstractVector{<:Real})
+    return f.transform.invshear * (world ./ f.transform.scale) .+ f.transform.shift
+end
+function (f::affine)(world::NamedTuple)
+    v = f(collect(values(world)))
+    return NamedTuple{keys(world)}(Tuple(v))
+end
+
+"""
+Functor applying the reverse direction of an [`Affine`](@ref) transform
+(pixel to world coordinates), reusing whatever field names its NamedTuple
+argument has (see [`affine`](@ref)). Registered with `InverseFunctions.jl`
+so that `inverse(affine_inv(a)) == affine(a)`.
+"""
+struct affine_inv{T<:Affine}
+    transform::T
+end
+function (f::affine_inv)(pixel::AbstractVector{<:Real})
+    return f.transform.scale .* (f.transform.shear * (pixel .- f.transform.shift))
+end
+function (f::affine_inv)(pixel::NamedTuple)
+    v = f(collect(values(pixel)))
+    return NamedTuple{keys(pixel)}(Tuple(v))
+end
+
+inverse(f::affine) = affine_inv(f.transform)
+inverse(f::affine_inv) = affine(f.transform)
+
+"""
+Rotation of the native spherical coordinate system, in which a projection is
+defined with its pole at the fiducial point, onto the celestial coordinate
+system in which the sky is observed.
+
+See Calabretta & Greisen 2002, section 2.3 and Appendix B.
+"""
+struct Spherical{T<:Real} <: AbstractTransform
+    "Native longitude & latitude of the fiducial point"
+    ϕ₀::T
+    θ₀::T
+    "Celestial longitude & latitude of the fiducial point"
+    α₀::T
+    δ₀::T
+    "Native longitude & latitude of the celestial pole"
+    ϕₚ::T
+    θₚ::T
+    "Celestial longitude & latitude of the native pole"
+    αₚ::T
+    δₚ::T
+end
+
+"""
+Default native longitude of the celestial pole, ϕₚ, when not otherwise
+specified: this is the condition for the celestial latitude to increase in
+the same direction as the native latitude at the fiducial point.
+
+See Calabretta & Greisen 2002, section 2.2, as corrected by Calabretta &
+Greisen 2013 (errata, correction 2.1): the default is ϕ₀ (not 0°) for
+δ₀ ≥ θ₀, or ϕ₀ + 180° (not 180°) for δ₀ < θ₀ — the original paper omitted
+the ϕ₀ term, which only matters when a non-zero ϕ₀ has been set via the
+longitude axis's PVi_1a card.
+"""
+defaultlonpole(ϕ₀::Real, δ₀::Real, θ₀::Real) = δ₀ >= θ₀ ? ϕ₀ : ϕ₀ + oftype(ϕ₀, 180)
+
+"""
+Celestial longitude and latitude (αₚ, δₚ) of the native pole, given the
+native longitude and latitude of the fiducial point (ϕ₀, θ₀), the celestial
+longitude and latitude of the fiducial point (α₀, δ₀), and the native
+longitude of the celestial pole (ϕₚ).
+
+For the zenithal case θ₀ = 90°, (αₚ, δₚ) = (α₀, δ₀) directly (section 2.3).
+Otherwise this implements the general non-polar case of section 2.4,
+Eq. (8)-(10): Eq. (8) generally admits two solutions for δₚ, of which the
+one closest to `latpole` (default 90°, the "northerly" convention) is
+chosen; where only one solution is valid, `latpole` is ignored. In the
+degenerate case θ₀ = 0, δ₀ = 0, ϕₚ - ϕ₀ = ±90°, δₚ is not determined by
+Eq. (8) at all and `latpole` must be given explicitly, with no default.
+
+See Calabretta & Greisen 2002, section 2.4.
+
+Following Calabretta & Greisen's own reference implementation (WCSLIB's
+`celset`), a tolerance of 1e-10° is used throughout: `θ₀` marginally beyond
+±90° is clamped rather than rejected, an `Eq. (8)` argument marginally
+outside [-1,1] is clamped to ±1 rather than rejected, and a δₚ solution
+marginally outside [-90°,90°] is treated as valid and clamped.
+"""
+function nativepole(ϕ₀::Real, θ₀::Real, α₀::Real, δ₀::Real, ϕₚ::Real; latpole::Union{Real,Nothing}=nothing)
+    tol = 1e-10
+    if abs(θ₀) > 90
+        abs(θ₀) > 90 + tol && error("θ₀ is out of range: |θ₀| = $(abs(θ₀)) > 90°")
+        θ₀ = clamp(θ₀, -90, 90)
+    end
+    θ₀ == 90 && return (α₀, δ₀)
+
+    Δϕ = mod(ϕₚ - ϕ₀ + 180, 360) - 180
+    if θ₀ == 0 && δ₀ == 0 && abs(Δϕ) == 90
+        latpole === nothing && error(
+            "LATPOLE has no default in the degenerate case θ₀=0, δ₀=0, ϕₚ-ϕ₀=±90°" *
+            " and must be given explicitly")
+        # Errata correction 2.6: LATPOLEa outside [-90°,90°] denotes δp=±90°.
+        δₚ = clamp(latpole, -90, 90)
+        return (nativepolelongitude(ϕ₀, θ₀, α₀, δ₀, ϕₚ, δₚ), δₚ)
+    end
+
+    base = atand(sind(θ₀), cosd(θ₀)*cosd(Δϕ))
+    argcos = sind(δ₀)/sqrt(1 - (cosd(θ₀)*sind(Δϕ))^2)
+    if abs(argcos) > 1
+        abs(argcos) - 1 > tol && error("no solution for δₚ: ϕ₀, θ₀, α₀, δ₀, and ϕₚ are inconsistent")
+        argcos = sign(argcos)*one(argcos)
+    end
+    offset = acosd(argcos)
+
+    δp1, δp2 = base + offset, base - offset
+    valid1, valid2 = abs(δp1) < 90 + tol, abs(δp2) < 90 + tol
+    !valid1 && !valid2 && error("no valid solution for δₚ")
+
+    lp = latpole === nothing ? oftype(δ₀, 90) : latpole
+    δₚ = if valid1 && valid2
+        abs(δp1 - lp) <= abs(δp2 - lp) ? δp1 : δp2
+    else
+        valid1 ? δp1 : δp2
+    end
+    δₚ = clamp(δₚ, -90, 90)
+
+    return (nativepolelongitude(ϕ₀, θ₀, α₀, δ₀, ϕₚ, δₚ), δₚ)
+end
+
+"""
+Celestial longitude αₚ of the native pole given δₚ, the third step of
+[`nativepole`](@ref) (Eq. (9)-(10)), handling the two special cases where
+Eq. (9)-(10) are degenerate: δ₀ = ±90° (αₚ is simply undefined, so we take
+αₚ = α₀ by convention), and δₚ = ±90°.
+"""
+function nativepolelongitude(ϕ₀::Real, θ₀::Real, α₀::Real, δ₀::Real, ϕₚ::Real, δₚ::Real)
+    abs(δ₀) == 90 && return α₀
+    δₚ == 90 && return α₀ + ϕₚ - ϕ₀ - 180
+    δₚ == -90 && return α₀ - ϕₚ + ϕ₀
+
+    sinarg = sind(ϕₚ - ϕ₀)*cosd(θ₀)/cosd(δ₀)
+    cosarg = (sind(θ₀) - sind(δₚ)*sind(δ₀))/(cosd(δₚ)*cosd(δ₀))
+    return α₀ - atand(sinarg, cosarg)
+end
+
+"""
+Rotation matrix R such that native direction cosines (l,m,n) = R * (l',m',n'),
+where (l',m',n') are the corresponding celestial direction cosines, per
+Calabretta & Greisen 2002, Appendix B.1, Eq. (B.1)-(B.2). Depends only on
+(αₚ, δₚ, ϕₚ): the native latitude of the celestial pole, θₚ, does not enter
+the rotation itself and is otherwise used only to derive these from the
+FITS header keywords.
+"""
+function rotationmatrix(sphere::Spherical)
+    αₚ, δₚ, ϕₚ = sphere.αₚ, sphere.δₚ, sphere.ϕₚ
+    r11 = -sind(αₚ)*sind(ϕₚ) - cosd(αₚ)*cosd(ϕₚ)*sind(δₚ)
+    r12 =  cosd(αₚ)*sind(ϕₚ) - sind(αₚ)*cosd(ϕₚ)*sind(δₚ)
+    r13 =  cosd(ϕₚ)*cosd(δₚ)
+    r21 =  sind(αₚ)*cosd(ϕₚ) - cosd(αₚ)*sind(ϕₚ)*sind(δₚ)
+    r22 = -cosd(αₚ)*cosd(ϕₚ) - sind(αₚ)*sind(ϕₚ)*sind(δₚ)
+    r23 =  sind(ϕₚ)*cosd(δₚ)
+    r31 =  cosd(αₚ)*cosd(δₚ)
+    r32 =  sind(αₚ)*cosd(δₚ)
+    r33 =  sind(δₚ)
+    return SMatrix{3,3}(r11, r21, r31, r12, r22, r32, r13, r23, r33)
+end
+
+"""
+Functor applying the forward direction of a [`Spherical`](@ref) transform
+(celestial to native coordinates). Registered with `InverseFunctions.jl` so
+that `inverse(rotate(s)) == rotate_inv(s)`.
+"""
+struct rotate{T<:Spherical}
+    transform::T
+end
+function (f::rotate)(celest::NamedTuple)
+    α, δ = celest.α, celest.δ
+    R = rotationmatrix(f.transform)
+    lp, mp, np = cosd.(δ).*cosd.(α), cosd.(δ).*sind.(α), sind.(δ)
+    l = R[1,1].*lp .+ R[1,2].*mp .+ R[1,3].*np
+    m = R[2,1].*lp .+ R[2,2].*mp .+ R[2,3].*np
+    n = R[3,1].*lp .+ R[3,2].*mp .+ R[3,3].*np
+    return (ϕ=atand.(m, l), θ=asind.(clamp.(n, -1, 1)))
+end
+
+"""
+Functor applying the reverse direction of a [`Spherical`](@ref) transform
+(native to celestial coordinates). Registered with `InverseFunctions.jl` so
+that `inverse(rotate_inv(s)) == rotate(s)`.
+"""
+struct rotate_inv{T<:Spherical}
+    transform::T
+end
+function (f::rotate_inv)(world::NamedTuple)
+    ϕ, θ = world.ϕ, world.θ
+    R = rotationmatrix(f.transform)
+    l, m, n = cosd.(θ).*cosd.(ϕ), cosd.(θ).*sind.(ϕ), sind.(θ)
+    # transpose of R, since R is orthogonal (a proper rotation) and this is its inverse
+    lp = R[1,1].*l .+ R[2,1].*m .+ R[3,1].*n
+    mp = R[1,2].*l .+ R[2,2].*m .+ R[3,2].*n
+    np = R[1,3].*l .+ R[2,3].*m .+ R[3,3].*n
+    return (α=atand.(mp, lp), δ=asind.(clamp.(np, -1, 1)))
+end
+
+inverse(f::rotate) = rotate_inv(f.transform)
+inverse(f::rotate_inv) = rotate(f.transform)
