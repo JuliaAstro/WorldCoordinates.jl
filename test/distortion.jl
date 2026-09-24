@@ -1,20 +1,20 @@
 @testset "PolynomialDistortion, single axis, no auxiliary variables (Sect. 3.1)" begin
     # δ = 2p (Nhat=1, one term: coeff=2, power=1)
-    pd = PolynomialDistortion((0.0,), (1.0,), [2.0], [(1.0,)])
+    pd = PolynomialDistortion((0.0,), (1.0,), [2.0], [1.0;;])
     @test pd((3.0,)) ≈ 6.0
     @test pd((0.0,)) ≈ 0.0
     @test pd((p = 3.0,)) == (δ = 6.0,)
 
     # renormalization (Sect. 2.5.2): p̂ = (p-offset)*scale
-    pdr = PolynomialDistortion((1.0,), (2.0,), [1.0], [(1.0,)])
+    pdr = PolynomialDistortion((1.0,), (2.0,), [1.0], [1.0;;])
     @test pdr((3.0,)) ≈ (3.0 - 1.0)*2.0   # p̂ = 4, δ = 1*p̂^1 = 4
 end
 
 @testset "PolynomialDistortion, auxiliary radial variable (Sect. 3.1, Eq. 11)" begin
     # ρ = √(x²+y²) via auxconst=0, auxouterpower=0.5, auxcoeff=(1,1), auxpower=(2,2);
     # δ = ρ (one term: coeff=1, no var powers, auxpower=1)
-    pdr = PolynomialDistortion((0.0,0.0), (1.0,1.0), (0.0,), (0.5,), ((1.0,1.0),), ((2.0,2.0),),
-                                [1.0], [(0.0,0.0)], [(1.0,)])
+    pdr = PolynomialDistortion((0.0,0.0), (1.0,1.0), (0.0,), (0.5,), [1.0 1.0], [2.0 2.0],
+                                [1.0], [0.0 0.0], [1.0;;])
     @test pdr((3.0,4.0)) ≈ 5.0
     @test pdr((0.0,0.0)) ≈ 0.0
     @test pdr((p = (6.0,8.0),)) == (δ = 10.0,)
@@ -23,8 +23,8 @@ end
 @testset "PolynomialDistortion, zero-factor rule for indeterminate terms (Sect. 3.1)" begin
     # δ = x/ρ (coeff=1, varpower=(1,0), auxpower=(-1,)): indeterminate at the
     # origin (x=ρ=0); the paper specifies the term is taken to be zero there.
-    pdx = PolynomialDistortion((0.0,0.0), (1.0,1.0), (0.0,), (0.5,), ((1.0,1.0),), ((2.0,2.0),),
-                                [1.0], [(1.0,0.0)], [(-1.0,)])
+    pdx = PolynomialDistortion((0.0,0.0), (1.0,1.0), (0.0,), (0.5,), [1.0 1.0], [2.0 2.0],
+                                [1.0], [1.0 0.0], [-1.0;;])
     @test pdx((0.0,0.0)) == 0.0
     @test pdx((3.0,4.0)) ≈ 3.0/5.0
 end
@@ -32,7 +32,7 @@ end
 @testset "PolynomialDistortion, axis coupling (Sect. 2.5.1, Fabry-Perot example)" begin
     # δ = 0.001*p1 + 0.002*p2, a stand-in for the paper's Fabry-Perot spectral
     # axis depending on both spatial axes (DP3·NAXES=2, AXIS.1=1, AXIS.2=2)
-    pd = PolynomialDistortion((0.0,0.0), (1.0,1.0), [0.001,0.002], [(1.0,0.0),(0.0,1.0)])
+    pd = PolynomialDistortion((0.0,0.0), (1.0,1.0), [0.001,0.002], [1.0 0.0; 0.0 1.0])
     @test pd((100.0,200.0)) ≈ 0.001*100 + 0.002*200
 end
 
@@ -80,7 +80,7 @@ end
 
 @testset "Distortions / distort / distort_inv (Sect. 2.1, Eqs. 3-6)" begin
     # axis 1 self-corrected by a simple polynomial, axis 2 passes through unchanged
-    pd = PolynomialDistortion((0.0,), (1.0,), [0.01], [(2.0,)])  # δ = 0.01*p1^2
+    pd = PolynomialDistortion((0.0,), (1.0,), [0.01], [2.0;;])  # δ = 0.01*p1^2
     d = Distortions((pd, nothing), ((1,), nothing))
     f, finv = distort(d), distort_inv(d)
 
@@ -97,7 +97,7 @@ end
     @test nt == (p1 = 11.0, p2 = 5.0)
 
     # axis coupling: axis 3's correction depends on axes 1 and 2
-    pd2 = PolynomialDistortion((0.0,0.0), (1.0,1.0), [0.001,0.002], [(1.0,0.0),(0.0,1.0)])
+    pd2 = PolynomialDistortion((0.0,0.0), (1.0,1.0), [0.001,0.002], [1.0 0.0; 0.0 1.0])
     d2 = Distortions((nothing, nothing, pd2), (nothing, nothing, (1,2)))
     f2, finv2 = distort(d2), distort_inv(d2)
     p2 = [100.0, 200.0, 5000.0]
@@ -108,7 +108,7 @@ end
 
 @testset "distort composed with Affine (prior distortion, Fig. 1)" begin
     # δ = 0.1*p1 applied to axis 1 before the affine transform
-    pd = PolynomialDistortion((0.0,), (1.0,), [0.1], [(1.0,)])
+    pd = PolynomialDistortion((0.0,), (1.0,), [0.1], [1.0;;])
     d = Distortions((pd, nothing), ((1,), nothing))
     a = Affine([0.0,0.0], [1.0 0.0; 0.0 1.0], [2.0,2.0])
 

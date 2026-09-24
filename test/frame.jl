@@ -129,7 +129,7 @@ end
     # Pass-through: output keys equal whatever input keys were given
     @test outputkeys(affine(a)) === :passthrough
     @test outputkeys(affine_inv(a)) === :passthrough
-    pd = PolynomialDistortion((0.0,), (1.0,), [0.01], [(2.0,)])
+    pd = PolynomialDistortion((0.0,), (1.0,), [0.01], [2.0;;])
     d = Distortions((pd, nothing), ((1,), nothing))
     @test outputkeys(distort(d)) === :passthrough
     @test outputkeys(distort_inv(d)) === :passthrough

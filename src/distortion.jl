@@ -20,53 +20,60 @@ auxiliary variables.
 
 Renormalization (Sect. 2.5.2): p̂ₙ = (pₙ - offset[n])*scale[n].
 
-Auxiliary variables (Eq. (11)): ρₖ = (auxconst[k] + Σₙ auxcoeff[k][n]*p̂ₙ^auxpower[k][n])^auxouterpower[k]
+Auxiliary variables (Eq. (11)): ρₖ = (auxconst[k] + Σₙ auxcoeff[k,n]*p̂ₙ^auxpower[k,n])^auxouterpower[k]
 (the worked example in Sect. 3.1, ρ = √(x²+y²), sets auxouterpower=0.5,
 auxcoeff=(1,1), auxpower=(2,2), auxconst=0).
 
-Polynomial terms (Eq. (12)): δ = Σₘ termcoeff[m]*Πₙ p̂ₙ^termvarpower[m][n]*Πₖ ρₖ^termauxpower[m][k].
+Polynomial terms (Eq. (12)): δ = Σₘ termcoeff[m]*Πₙ p̂ₙ^termvarpower[m,n]*Πₖ ρₖ^termauxpower[m,k].
 Per Sect. 3.1, if any factor in a term has zero base (and a nonzero power,
 i.e. it actually participates), the whole term is taken to be zero rather
 than evaluated (this is what makes indeterminate terms like x/ρ well
 defined at the origin).
 """
-struct PolynomialDistortion{Nhat,K,T<:Real} <: AbstractDistortion
+struct PolynomialDistortion{Nhat,K,T<:Real,L} <: AbstractDistortion
     offset::NTuple{Nhat,T}
     scale::NTuple{Nhat,T}
     auxconst::NTuple{K,T}
     auxouterpower::NTuple{K,T}
-    auxcoeff::NTuple{K,NTuple{Nhat,T}}
-    auxpower::NTuple{K,NTuple{Nhat,T}}
+    auxcoeff::SMatrix{K,Nhat,T,L}
+    auxpower::SMatrix{K,Nhat,T,L}
     termcoeff::Vector{T}
-    termvarpower::Vector{NTuple{Nhat,T}}
-    termauxpower::Vector{NTuple{K,T}}
+    termvarpower::Matrix{T}
+    termauxpower::Matrix{T}
 end
 
 function PolynomialDistortion(offset::NTuple{Nhat,<:Real}, scale::NTuple{Nhat,<:Real},
         auxconst::NTuple{K,<:Real}, auxouterpower::NTuple{K,<:Real},
-        auxcoeff::NTuple{K,<:NTuple{Nhat,<:Real}}, auxpower::NTuple{K,<:NTuple{Nhat,<:Real}},
-        termcoeff::AbstractVector{<:Real}, termvarpower::AbstractVector{<:NTuple{Nhat,<:Real}},
-        termauxpower::AbstractVector{<:NTuple{K,<:Real}}) where {Nhat,K}
-    T = float(promote_type(eltype(offset), eltype(scale), eltype(termcoeff)))
-    return PolynomialDistortion{Nhat,K,T}(
+        auxcoeff::AbstractMatrix{<:Real}, auxpower::AbstractMatrix{<:Real},
+        termcoeff::AbstractVector{<:Real}, termvarpower::AbstractMatrix{<:Real},
+        termauxpower::AbstractMatrix{<:Real}) where {Nhat,K}
+    size(auxcoeff) == (K, Nhat) || error("PolynomialDistortion: auxcoeff must be K×Nhat = $K×$Nhat")
+    size(auxpower) == (K, Nhat) || error("PolynomialDistortion: auxpower must be K×Nhat = $K×$Nhat")
+    M = length(termcoeff)
+    size(termvarpower) == (M, Nhat) || error("PolynomialDistortion: termvarpower must be M×Nhat = $M×$Nhat")
+    size(termauxpower) == (M, K) || error("PolynomialDistortion: termauxpower must be M×K = $M×$K")
+    T = float(promote_type(eltype(offset), eltype(scale), eltype(termcoeff),
+                            eltype(auxcoeff), eltype(auxpower)))
+    L = K*Nhat
+    return PolynomialDistortion{Nhat,K,T,L}(
         T.(offset), T.(scale), T.(auxconst), T.(auxouterpower),
-        ntuple(k -> T.(auxcoeff[k]), K), ntuple(k -> T.(auxpower[k]), K),
-        T.(termcoeff), [T.(v) for v in termvarpower], [T.(v) for v in termauxpower])
+        SMatrix{K,Nhat,T,L}(auxcoeff), SMatrix{K,Nhat,T,L}(auxpower),
+        T.(termcoeff), Matrix{T}(termvarpower), Matrix{T}(termauxpower))
 end
 
 "Convenience constructor for a polynomial distortion with no auxiliary variables (K=0)."
 PolynomialDistortion(offset::NTuple{Nhat,<:Real}, scale::NTuple{Nhat,<:Real},
-    termcoeff::AbstractVector{<:Real}, termvarpower::AbstractVector{<:NTuple{Nhat,<:Real}}) where {Nhat} =
-    PolynomialDistortion(offset, scale, (), (), (), (), termcoeff, termvarpower,
-        [() for _ in termcoeff])
+    termcoeff::AbstractVector{<:Real}, termvarpower::AbstractMatrix{<:Real}) where {Nhat} =
+    PolynomialDistortion(offset, scale, (), (), zeros(0, Nhat), zeros(0, Nhat),
+        termcoeff, termvarpower, zeros(length(termcoeff), 0))
 
 function (f::PolynomialDistortion{Nhat,K})(p::NTuple{Nhat,Real}) where {Nhat,K}
     phat = ntuple(n -> (p[n] - f.offset[n])*f.scale[n], Nhat)
     ρ = ntuple(K) do k
         s = f.auxconst[k]
         for n in 1:Nhat
-            f.auxpower[k][n] == 0 && continue
-            s += f.auxcoeff[k][n]*phat[n]^f.auxpower[k][n]
+            f.auxpower[k,n] == 0 && continue
+            s += f.auxcoeff[k,n]*phat[n]^f.auxpower[k,n]
         end
         return s^f.auxouterpower[k]
     end
@@ -75,7 +82,7 @@ function (f::PolynomialDistortion{Nhat,K})(p::NTuple{Nhat,Real}) where {Nhat,K}
         term = f.termcoeff[m]
         zeroed = false
         for n in 1:Nhat
-            λ = f.termvarpower[m][n]
+            λ = f.termvarpower[m,n]
             λ == 0 && continue
             if phat[n] == 0
                 zeroed = true
@@ -85,7 +92,7 @@ function (f::PolynomialDistortion{Nhat,K})(p::NTuple{Nhat,Real}) where {Nhat,K}
         end
         if !zeroed
             for k in 1:K
-                μ = f.termauxpower[m][k]
+                μ = f.termauxpower[m,k]
                 μ == 0 && continue
                 if ρ[k] == 0
                     zeroed = true

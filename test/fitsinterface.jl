@@ -1,6 +1,7 @@
 include(joinpath(@__DIR__, "..", "fitsinterface", "transform.jl"))
 include(joinpath(@__DIR__, "..", "fitsinterface", "projection.jl"))
 include(joinpath(@__DIR__, "..", "fitsinterface", "spectral.jl"))
+include(joinpath(@__DIR__, "..", "fitsinterface", "distortion.jl"))
 
 @testset "Celestial pipeline assembled from header builders" begin
     # Greisen & Calabretta 2002, Sect. 7.3.1 (the same RA---TAN/DEC--TAN
@@ -163,4 +164,68 @@ end
     # RESTFRQ, per Greisen et al. 2006, Sect. 3.4.4
     header3 = Dict("CTYPE1" => "VELO-F2V", "RESTFREQ" => ν0)
     @test spectralheader(header3, 1) isa redefine{Frequency,RadialVelocity}
+end
+
+@testset "Distortion (Polynomial) pipeline assembled from header builders (Sect. 2.5, 3.1)" begin
+    # Paper IV's own Sect. 3.1 worked example: ρ = √(x²+y²), encoded as the
+    # one auxiliary variable (NAUX:1, AUX.1.COEFF/POWER.0/1/2), with a
+    # single term δ=ρ (NTERMS:1, TERM.1.COEFF:1, TERM.1.AUX.1:1) — the same
+    # numbers test/distortion.jl's "auxiliary radial variable" testset
+    # already uses, but built end-to-end from a simulated header.
+    header = Dict(
+        "DP1.NAXES" => 2, "DP1.AXIS.1" => 1, "DP1.AXIS.2" => 2,
+        "DP1.NAUX" => 1,
+        "DP1.AUX.1.COEFF.0" => 0.0, "DP1.AUX.1.POWER.0" => 0.5,
+        "DP1.AUX.1.COEFF.1" => 1.0, "DP1.AUX.1.POWER.1" => 2.0,
+        "DP1.AUX.1.COEFF.2" => 1.0, "DP1.AUX.1.POWER.2" => 2.0,
+        "DP1.NTERMS" => 1,
+        "DP1.TERM.1.COEFF" => 1.0, "DP1.TERM.1.AUX.1" => 1.0,
+    )
+    pd, axes = polynomialheader(header, 1)
+    @test axes == (1, 2)
+    @test pd((3.0, 4.0)) ≈ 5.0
+    @test pd((0.0, 0.0)) ≈ 0.0
+    @test pd((p = (6.0, 8.0),)) == (δ = 10.0,)
+
+    # Axis-coupling case (Sect. 2.5.1, Fabry-Perot stand-in): axis 3's
+    # correction is a simple linear combination of axes 1 and 2, matching
+    # test/distortion.jl's own "axis coupling" testset.
+    header2 = Dict(
+        "DP3.NAXES" => 2, "DP3.AXIS.1" => 1, "DP3.AXIS.2" => 2,
+        "DP3.NTERMS" => 2,
+        "DP3.TERM.1.COEFF" => 0.001, "DP3.TERM.1.VAR.1" => 1.0,
+        "DP3.TERM.2.COEFF" => 0.002, "DP3.TERM.2.VAR.2" => 1.0,
+    )
+    pd2, axes2 = polynomialheader(header2, 3)
+    @test axes2 == (1, 2)
+    @test pd2((100.0, 200.0)) ≈ 0.001*100 + 0.002*200
+
+    # End-to-end distortionsheader + affine composition (prior distortion,
+    # Fig. 1), matching test/distortion.jl's "distort composed with Affine"
+    # testset exactly: axis 1 is corrected (CPDIS1='Polynomial'), axis 2 is
+    # left uncorrected (no CPDIS2 key).
+    header3 = Dict(
+        "CPDIS1" => "Polynomial",
+        "DP1.NAXES" => 1, "DP1.AXIS.1" => 1,
+        "DP1.NTERMS" => 1, "DP1.TERM.1.COEFF" => 0.1, "DP1.TERM.1.VAR.1" => 1.0,
+        "CRPIX1" => 0.0, "CRPIX2" => 0.0,
+        "CDELT1" => 2.0, "CDELT2" => 2.0,
+    )
+    d3 = distortionsheader(header3, 2)
+    a3 = affineheader(header3, 2)
+    chain3 = affine_inv(a3) ∘ distort(d3)
+
+    w3 = chain3((p1 = 10.0, p2 = 5.0))
+    @test w3 == (p1 = 22.0, p2 = 10.0)   # (10+0.1*10)*2=22, 5*2=10
+
+    invchain3 = inverse(chain3)
+    @test invchain3(w3).p1 ≈ 10.0 atol=1e-8
+    @test invchain3(w3).p2 ≈ 5.0 atol=1e-8
+
+    # An axis with no CPDISja key at all is left uncorrected
+    @test distortionsheader(Dict("CPDIS1" => "Polynomial", "DP1.NAXES" => 1,
+        "DP1.AXIS.1" => 1, "DP1.NTERMS" => 0), 2) isa Distortions
+
+    # Unrecognized CPDISja values error (only "Polynomial" is supported here)
+    @test_throws ErrorException distortionsheader(Dict("CPDIS1" => "Lookup"), 1)
 end
