@@ -19,7 +19,7 @@ include("distortion.jl")
 export AbstractTransform, Affine, Spherical, Grism
 export affine, affine_inv, rotate, rotate_inv, disperse, disperse_inv, tilt, tilt_inv, inverse
 
-export Frame, Graph, frames, framenames, inputframe, outputframe, getgraph
+export Frame, Graph, frames, framenames, inputframe, outputframe, getgraph, outputkeys
 
 export AbstractProjection
 export AzimuthalProjection, Azimuthal, AzimuthalSlant, Gnomonic, Stereographic,

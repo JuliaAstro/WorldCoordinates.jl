@@ -237,10 +237,24 @@ but its `unit`/`type` fields are auto-filled from a small, explicit
 canonical symbols to its default unit/physical-type — turning this
 previously-implicit, docstring-scattered convention into one reusable,
 documented source of truth, without requiring or implying static
-verification. A natural (but not yet built) future extension: once the
-registry exists, adding per-functor output-key traits (as above) would let
-`Graph` construction check `outputkeys(transform) == next_frame.axes` at
-zero runtime cost — a small, additive step from here, not required by it.
+verification. This is now built: `outputkeys(transform)` is a per-functor
+trait (one method per functor type, defined alongside each functor in
+transform.jl/projection.jl/table.jl/spectral.jl/grism.jl/distortion.jl,
+plus a generic fallback/`ComposedFunction`/`identity` handling in
+frame.jl), returning either a fixed `NTuple{N,Symbol}`, the sentinel
+`:passthrough` for functors that reuse whatever keys their input had
+(`affine`/`affine_inv`/`distort`/`distort_inv`), or `nothing` for any
+callable with no more specific method (meaning "unverifiable," so
+construction permissively skips the check rather than erroring on an
+unrecognized transform). `Graph`'s constructor checks this once, at
+construction, for every step — zero added cost at evaluation time, since
+`forward` is still just the same precomputed `∘` chain. One refinement
+from the original sketch: the check compares `Set(outputkeys(transform))
+== Set(next_frame.axes)` rather than exact tuple equality, since every
+transform in the package accesses `NamedTuple` fields by name, never
+positionally — a `Frame`'s declared axis *order* is documentation, not a
+functional contract, so exact-order equality would risk spurious
+construction failures for a harmlessly-reordered `Frame`.
 
 Out of scope regardless: GWCS's region-selector/IFU dispatch and actual ASDF
 (de)serialization (reading/writing real `.asdf` files, schemas/converters) —

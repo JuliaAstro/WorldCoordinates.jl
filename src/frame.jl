@@ -64,6 +64,43 @@ function Frame(name::Symbol, axes::NTuple{N,Symbol};
 end
 
 """
+The `NamedTuple` keys a transform functor produces when called, for
+statically verifying (at [`Graph`](@ref) construction) that one step's
+transform actually produces the next step's declared [`Frame`](@ref)
+`axes`. Returns one of:
+- `NTuple{N,Symbol}`, for a functor whose output keys are fixed regardless
+  of input (e.g. `outputkeys(::rotate) == (:ϕ, :θ)`).
+- `:passthrough`, for a functor whose output keys equal whatever keys its
+  input had (e.g. `affine`/`affine_inv`/`distort`/`distort_inv`, which are
+  all documented as reusing the caller's own field names).
+- `nothing`, the fallback for any callable with no more specific method —
+  meaning "unverifiable," so [`Graph`](@ref) construction silently skips
+  the check for that step rather than erroring on an unrecognized
+  transform.
+
+Extend this for a custom transform type by adding your own method, e.g.
+`outputkeys(::MyTransform) = (:a, :b)`.
+"""
+function outputkeys end
+
+outputkeys(::Any) = nothing
+
+outputkeys(::typeof(identity)) = :passthrough
+
+"""
+Resolves a [`ComposedFunction`](@extref Base)'s output keys by recursing
+through pass-through outer layers: a fixed-key layer's output never depends
+on its input, so it's always correct to stop as soon as one is found; a
+pass-through layer never determines the real answer on its own, so it's
+always correct to keep recursing inward past it. Sound regardless of how
+deeply or in which associativity order the chain nests.
+"""
+function outputkeys(c::ComposedFunction)
+    o = outputkeys(c.outer)
+    return o === :passthrough ? outputkeys(c.inner) : o
+end
+
+"""
 A named, ordered sequence of [`Frame`](@ref)s and the transforms connecting
 them, constructed GWCS-style from `frame => transform` pairs, ordered from
 the graph's input frame to its output frame:
@@ -95,6 +132,18 @@ struct Graph{S<:Tuple}
             error("Graph: only the last step may have no transform")
         last(steps[end]) === nothing ||
             error("Graph: the last step must have no transform (it only names the output frame)")
+        for i in 1:N-1
+            framei, transformi = steps[i]
+            framenext = first(steps[i+1])
+            ok = outputkeys(transformi)
+            if ok isa Tuple
+                Set(ok) == Set(framenext.axes) ||
+                    error("Graph: step $i's transform produces keys $ok, but frame :$(framenext.name) declares axes $(framenext.axes)")
+            elseif ok === :passthrough
+                Set(framei.axes) == Set(framenext.axes) ||
+                    error("Graph: step $i's transform passes keys through unchanged, but frame :$(framei.name) axes $(framei.axes) don't match frame :$(framenext.name) axes $(framenext.axes)")
+            end
+        end
         forward = foldl((acc, t) -> t ∘ acc, transforms; init=identity)
         return new{typeof(steps)}(steps, forward)
     end

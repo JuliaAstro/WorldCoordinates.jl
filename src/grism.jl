@@ -62,6 +62,9 @@ end
 inverse(f::disperse) = disperse_inv(f.transform)
 inverse(f::disperse_inv) = disperse(f.transform)
 
+outputkeys(::disperse) = (:λ,)
+outputkeys(::disperse_inv) = (:γ,)
+
 """
 Functor applying the grism axis relationship between the pixel-linear
 intermediate coordinate `w` and the wavelength `λ` (vacuum, for a GRI
@@ -109,3 +112,6 @@ end
 
 inverse(f::tilt) = tilt_inv(f)
 inverse(f::tilt_inv) = f.forward
+
+outputkeys(::tilt) = (:λ,)
+outputkeys(::tilt_inv) = (:w,)

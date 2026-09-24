@@ -331,3 +331,6 @@ end
 
 inverse(f::distort) = distort_inv(f.transform)
 inverse(f::distort_inv) = distort(f.transform)
+
+outputkeys(::distort) = :passthrough
+outputkeys(::distort_inv) = :passthrough

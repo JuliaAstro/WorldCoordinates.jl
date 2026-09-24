@@ -37,6 +37,9 @@ end
 inverse(f::project) = deproject(f.projection)
 inverse(f::deproject) = project(f.projection)
 
+outputkeys(::project) = (:x, :y)
+outputkeys(::deproject) = (:ϕ, :θ)
+
 include("projections/azimuthal.jl")
 include("projections/conic.jl")
 include("projections/cylindrical.jl")

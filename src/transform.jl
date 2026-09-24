@@ -63,6 +63,9 @@ end
 inverse(f::affine) = affine_inv(f.transform)
 inverse(f::affine_inv) = affine(f.transform)
 
+outputkeys(::affine) = :passthrough
+outputkeys(::affine_inv) = :passthrough
+
 """
 Rotation of the native spherical coordinate system, in which a projection is
 defined with its pole at the fiducial point, onto the celestial coordinate
@@ -238,3 +241,6 @@ end
 
 inverse(f::rotate) = rotate_inv(f.transform)
 inverse(f::rotate_inv) = rotate(f.transform)
+
+outputkeys(::rotate) = (:ϕ, :θ)
+outputkeys(::rotate_inv) = (:α, :δ)

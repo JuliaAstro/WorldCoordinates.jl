@@ -82,6 +82,8 @@ end
 
 inverse(f::redefine{From,To}) where {From,To} = redefine{To,From,typeof(f.rest)}(f.rest)
 
+outputkeys(::redefine{From,To}) where {From,To} = (spectralsymbol(To),)
+
 "Frequency to vacuum wavelength: λ = c/ν. See Greisen et al. 2006, Table 3, Eq. (10)."
 function (f::redefine{Frequency,VacuumWavelen})(nt::NamedTuple)
     nt.ν == 0 && error("redefine(Frequency, VacuumWavelen): ν = 0 is not a valid frequency")
@@ -340,3 +342,6 @@ logS() = logS(1)
 
 inverse(f::expS) = logS(f.Sr)
 inverse(f::logS) = expS(f.Sr)
+
+outputkeys(::expS) = (:S,)
+outputkeys(::logS) = (:x,)

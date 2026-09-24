@@ -214,3 +214,6 @@ end
 
 inverse(f::lookup) = lookup_inv(f.table)
 inverse(f::lookup_inv) = lookup(f.table)
+
+outputkeys(::lookup) = (:C,)
+outputkeys(::lookup_inv) = (:ψ,)
