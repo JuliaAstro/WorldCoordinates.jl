@@ -1,6 +1,8 @@
-# Relies on affineheader/sphericalheader/projectiontype already being
-# defined by test/fitsinterface.jl's own includes (see test/runtests.jl,
-# which includes fitsinterface.jl immediately before this file).
+# Relies on affineheader/sphericalheader/projectiontype/spectralheader
+# (plus spectralheader's SPECTRALTYPE/splitspectralctype/spectralinputkey
+# helpers) already being defined by test/fitsinterface.jl's own includes
+# (see test/runtests.jl, which includes fitsinterface.jl immediately
+# before this file).
 include(joinpath(@__DIR__, "..", "asdfinterface", "frame.jl"))
 
 @testset "Celestial Graph (Frame) assembled from header builders" begin
@@ -38,4 +40,44 @@ include(joinpath(@__DIR__, "..", "asdfinterface", "frame.jl"))
         pixel_rt = sky_to_pixel((α=celest.α, δ=celest.δ))
         @test [pixel_rt.x, pixel_rt.y] ≈ c.pixel atol=1e-6
     end
+end
+
+@testset "Spectral/Grism Graph (Frame) assembled from header builders" begin
+    # Ordinary (non-grism) case: same header/expected value as
+    # test/fitsinterface.jl's "Spectral pipeline assembled from header
+    # builders" testset ("WAVE-F2W"), but via spectralgraphheader's
+    # Frame/Graph wrapping.
+    header = Dict("CTYPE1" => "WAVE-F2W", "CRPIX1" => 0.0, "CDELT1" => 1e5)
+    g = spectralgraphheader(header, 1)
+
+    @test framenames(g) == (:pixel, :spectral)
+    @test inputframe(g).axes == (:ν,)
+    @test inputframe(g).unit == (:pix,)
+    @test outputframe(g).axes == (:λ,)
+
+    celest = g((ν=10.0,))
+    @test celest.λ ≈ WorldCoordinates.SPEED_OF_LIGHT/(1e5*10.0) rtol=1e-12
+
+    pixel_to_spectral = getgraph(g, :pixel, :spectral)
+    spectral_to_pixel = getgraph(g, :spectral, :pixel)
+    @test pixel_to_spectral((ν=10.0,)) == celest
+    @test spectral_to_pixel((λ=celest.λ,)).ν ≈ 10.0 atol=1e-6
+    @test inverse(g)((λ=celest.λ,)).ν ≈ 10.0 atol=1e-6
+
+    # Grism case: same KPNO Coudé Feed header/expected value as
+    # test/fitsinterface.jl's grism testset ("AWAV-GRA").
+    Å = 1e-10
+    header_grism = Dict(
+        "CTYPE1" => "AWAV-GRA",
+        "CRPIX1" => 1801.7, "CRVAL1" => 5225.2*Å, "CDELT1" => -0.4334*Å,
+        "PV1_0" => 3.16e5, "PV1_1" => 1.0, "PV1_2" => 13.9,
+    )
+    ggrism = spectralgraphheader(header_grism, 1)
+
+    @test framenames(ggrism) == (:pixel, :spectral)
+    @test inputframe(ggrism).axes == (:w,)
+    @test outputframe(ggrism).axes == (:λₐ,)
+
+    @test ggrism((w=1801.7,)).λₐ ≈ 522.52e-9 atol=1e-15
+    @test inverse(ggrism)((λₐ=522.52e-9,)).w ≈ 1801.7 atol=1e-6
 end

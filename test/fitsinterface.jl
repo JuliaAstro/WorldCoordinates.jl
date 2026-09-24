@@ -42,6 +42,85 @@ include(joinpath(@__DIR__, "..", "fitsinterface", "spectral.jl"))
     end
 end
 
+@testset "Grism pipeline assembled from header builders (Sect. 5.1-5.2)" begin
+    Å = 1e-10
+
+    # KPNO Coudé Feed grating worked example (Greisen et al. 2006, Sect.
+    # 5.2, Fig. 3) — the same numbers test/grism.jl's own Grism(...)
+    # example already uses (522.52e-9 m = 5225.2 Å), but built end-to-end
+    # from a simulated FITS header instead of constructed directly. Note
+    # the pixel/intermediate-coordinate argument is keyed `:w`, not `:x`:
+    # affine_inv/tilt are both pass-through-keyed, so the caller must pick
+    # whatever key `tilt` (the innermost step) expects, exactly as the
+    # existing "WAVE-F2W" test below keys its pixel argument `:ν` to match
+    # `redefine(Frequency,...)`'s expected key.
+    header = Dict(
+        "CTYPE1" => "AWAV-GRA",
+        "CRPIX1" => 1801.7, "CRVAL1" => 5225.2*Å, "CDELT1" => -0.4334*Å,
+        "PV1_0" => 3.16e5, "PV1_1" => 1.0, "PV1_2" => 13.9,
+    )
+    a = affineheader(header, 1)
+    conv = spectralheader(header, 1)
+    pixeltoλ = conv ∘ affine_inv(a)
+
+    # The reference pixel must give exactly the reference wavelength (same
+    # shape of check as test/grism.jl's f0((w=0.0,)).λ ≈ g.λr) — also the
+    # regression test for the airwavelenkey rename: without it, this would
+    # throw a MethodError (no `.λₐ` field), not just a wrong value, since
+    # `tilt` alone returns `(λ=...,)`.
+    @test pixeltoλ((w=1801.7,)).λₐ ≈ 522.52e-9 atol=1e-15
+
+    λtopixel = inverse(pixeltoλ)
+    @test λtopixel((λₐ=522.52e-9,)).w ≈ 1801.7 atol=1e-6
+
+    # Round trip at a non-reference pixel too
+    out = pixeltoλ((w=1000.0,))
+    @test λtopixel(out).w ≈ 1000.0 atol=1e-6
+
+    # Zero-hop GRI (vacuum) case: declared type equals native type
+    # directly, symmetric to the GRA case above but with no airwavelenkey
+    # rename needed.
+    header_gri = Dict(
+        "CTYPE1" => "WAVE-GRI",
+        "CRPIX1" => 1801.7, "CRVAL1" => 522.52e-9, "CDELT1" => -0.4334*Å,
+        "PV1_0" => 3.16e5, "PV1_1" => 1.0, "PV1_2" => 13.9,
+    )
+    a_gri = affineheader(header_gri, 1)
+    conv_gri = spectralheader(header_gri, 1)
+    pixeltoλ_gri = conv_gri ∘ affine_inv(a_gri)
+    @test pixeltoλ_gri((w=1801.7,)).λ ≈ 522.52e-9 atol=1e-15
+    @test inverse(pixeltoλ_gri)((λ=522.52e-9,)).w ≈ 1801.7 atol=1e-6
+
+    # Two-hop declared-type case (exercises nativetohub: VacuumWavelen ->
+    # RadialVelocity -> Beta). Deliberately GRI (vacuum-native), not GRA:
+    # a GRA-native hop to/from RadialVelocity necessarily routes through
+    # AirWavelen<->VacuumWavelen, whose two directions are only
+    # approximate inverses of each other (n_air is evaluated at the air
+    # wavelength one way and the vacuum wavelength the other — see
+    # test/spectral.jl's "VacuumWavelen <-> AirWavelen" testset, ~1e-9
+    # accurate per the paper) — amplified here by the Doppler formula's
+    # high sensitivity to λ near v≈0, an unrelated, pre-existing numerical
+    # fragility that would make this test flaky rather than a meaningful
+    # check of this phase's own routing logic. The GRI hop below (Eq. 12/16)
+    # has no such approximation, so a tight tolerance is a real check: the
+    # reference pixel must round-trip back to exactly the declared CRVAL
+    # (β0), since λr was itself derived by inverting this same chain.
+    β0 = 1e-4
+    header_beta = Dict(
+        "CTYPE1" => "BETA-GRI",
+        "CRPIX1" => 100.0, "CRVAL1" => β0, "CDELT1" => 1.0,
+        "PV1_0" => 3.16e5, "PV1_1" => 1.0, "PV1_2" => 13.9,
+        "RESTWAV" => 500.0e-9,
+    )
+    a_beta = affineheader(header_beta, 1)
+    conv_beta = spectralheader(header_beta, 1)
+    pixeltoβ = conv_beta ∘ affine_inv(a_beta)
+    @test pixeltoβ((w=100.0,)).β ≈ β0 atol=1e-9
+
+    βtopixel = inverse(pixeltoβ)
+    @test βtopixel((β=β0,)).w ≈ 100.0 atol=1e-6
+end
+
 @testset "Spectral pipeline assembled from header builders" begin
     # A frequency-linear axis reported as vacuum wavelength: CRPIX/CDELT
     # are in Hz (X-type F), converted via spectralheader's redefine functor
