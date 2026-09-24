@@ -1,9 +1,6 @@
 @testset "Pixel-to-celestial pipeline (Greisen & Calabretta 2002, Sect. 7.3.1)" begin
     # Header interpretation example 1: a simple RA---TAN/DEC--TAN image.
-    # The CDELT values are scaled by π/180 because this package's zenithal
-    # projections use a generating-sphere radius R0=1, not the FITS
-    # standard's R0=180/π (see the same rationale in test/projections/conic.jl).
-    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003].*(π/180))
+    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003])
     sphere = Spherical(0.0, 90.0, 45.83, 63.57, 180.0, 63.57, 45.83, 63.57)
     proj = Gnomonic()
 

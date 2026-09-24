@@ -44,7 +44,7 @@ function (f::project{<:Azimuthal})(native::NamedTuple)
     end
     D  = p.μ .+ sind.(θ) .+ cosd.(θ).*cosd.(ϕ).*tand(p.γ)
     minimum(D) <= 0 && error("Azimuthal: native coordinates fall outside the region visible from the point of perspective")
-    R  = (1 + p.μ).*cosd.(θ)./D
+    R  = rad2deg(1).*(1 + p.μ).*cosd.(θ)./D
     x  =  R.*sind.(ϕ)
     y  = -R.*secd(p.γ).*cosd.(ϕ)
     return (x=x, y=y)
@@ -86,6 +86,7 @@ end
 
 "Azimuthal (zenithal) projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
 function (f::deproject{<:Azimuthal})(x::Real, y::Real)
+    x, y = x/rad2deg(1), y/rad2deg(1)
     p = f.projection
     μ, γ, cγ = p.μ, p.γ, cosd(p.γ)
     fwd(ϕ, θ) = begin
@@ -134,13 +135,14 @@ function (f::project{<:AzimuthalSlant})(native::NamedTuple)
     zp =  p.μ*sind(p.θc) + 1
 
     D  = zp .- (1 .- sind.(θ))
-    x  =  (zp.*cosd.(θ).*sind.(ϕ) .- xp.*(1 .- sind.(θ)))./D
-    y  = -(zp.*cosd.(θ).*cosd.(ϕ) .- yp.*(1 .- sind.(θ)))./D
+    x  =  rad2deg(1).*(zp.*cosd.(θ).*sind.(ϕ) .- xp.*(1 .- sind.(θ)))./D
+    y  = -rad2deg(1).*(zp.*cosd.(θ).*cosd.(ϕ) .- yp.*(1 .- sind.(θ)))./D
     return (x=x, y=y)
 end
 
 "Slant zenithal perspective projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
 function (f::deproject{<:AzimuthalSlant})(x::Real, y::Real)
+    x, y = x/rad2deg(1), y/rad2deg(1)
     p = f.projection
     xp = -p.μ*cosd(p.θc)*sind(p.ϕc)
     yp =  p.μ*cosd(p.θc)*cosd(p.ϕc)
@@ -176,7 +178,7 @@ end
 "Gnomonic projection from native to planar coordinates"
 function (f::project{<:Gnomonic})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
-    R  = cosd.(θ)./sind.(θ)
+    R  = rad2deg(1).*cosd.(θ)./sind.(θ)
     x  =  R.*sind.(ϕ)
     y  = -R.*cosd.(ϕ)
     return (x=x, y=y)
@@ -185,7 +187,7 @@ end
 "Gnomonic projection from planar to native coordinates"
 function (f::deproject{<:Gnomonic})(world::NamedTuple)
     x, y = world.x, world.y
-    R  = sqrt.(x.*x .+ y.*y)
+    R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
     ϕ  = atand.(x, -y)
     θ  = atand.(1, R)
     return (ϕ=ϕ, θ=θ)
@@ -203,7 +205,7 @@ end
 "Stereographic projection from native to planar coordinates"
 function (f::project{<:Stereographic})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
-    R  = 2 .*cosd.(θ)./(1 .+ sind.(θ))
+    R  = rad2deg(1).*2 .*cosd.(θ)./(1 .+ sind.(θ))
     x  =  R.*sind.(ϕ)
     y  = -R.*cosd.(ϕ)
     return (x=x, y=y)
@@ -212,7 +214,7 @@ end
 "Stereographic projection from planar to native coordinates"
 function (f::deproject{<:Stereographic})(world::NamedTuple)
     x, y = world.x, world.y
-    R  = sqrt.(x.*x .+ y.*y)
+    R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
     ϕ  = atand.(x, -y)
     θ  = 90 .- 2 .*atand.(R./2)
     return (ϕ=ϕ, θ=θ)
@@ -238,15 +240,15 @@ SlantOrthographic(ξ::Real, η::Real) = SlantOrthographic(promote(ξ, η)...)
 function (f::project{<:SlantOrthographic})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
-    x  =  cosd.(θ).*sind.(ϕ) .+ p.ξ.*(1 .- sind.(θ))
-    y  = -cosd.(θ).*cosd.(ϕ) .+ p.η.*(1 .- sind.(θ))
+    x  =  rad2deg(1).*(cosd.(θ).*sind.(ϕ) .+ p.ξ.*(1 .- sind.(θ)))
+    y  =  rad2deg(1).*(-cosd.(θ).*cosd.(ϕ) .+ p.η.*(1 .- sind.(θ)))
     return (x=x, y=y)
 end
 
 "Slant orthographic projection from planar to native coordinates"
 function (f::deproject{<:SlantOrthographic})(world::NamedTuple)
     p = f.projection
-    x, y = world.x, world.y
+    x, y = world.x./rad2deg(1), world.y./rad2deg(1)
     ξ, η = p.ξ, p.η
     a  = 1 + ξ^2 + η^2
     b  = @. -2*(x*ξ + y*η + 1)
@@ -359,7 +361,7 @@ end
 "Zenithal equal-area projection from native to planar coordinates"
 function (f::project{<:ZenithalEqualArea})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
-    R  = 2 .*sind.((90 .- θ)./2)
+    R  = rad2deg(1).*2 .*sind.((90 .- θ)./2)
     x  =  R.*sind.(ϕ)
     y  = -R.*cosd.(ϕ)
     return (x=x, y=y)
@@ -368,7 +370,7 @@ end
 "Zenithal equal-area projection from planar to native coordinates"
 function (f::deproject{<:ZenithalEqualArea})(world::NamedTuple)
     x, y = world.x, world.y
-    R  = sqrt.(x.*x .+ y.*y)
+    R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
     ϕ  = atand.(x, -y)
     θ  = 90 .- 2 .*asind.(R./2)
     return (ϕ=ϕ, θ=θ)
@@ -398,7 +400,7 @@ end
 function (f::project{<:Airy})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
-    R  = airyR.(θ, p.θb)
+    R  = rad2deg(1).*airyR.(θ, p.θb)
     x  =  R.*sind.(ϕ)
     y  = -R.*cosd.(ϕ)
     return (x=x, y=y)
@@ -408,7 +410,7 @@ end
 function (f::deproject{<:Airy})(world::NamedTuple)
     p = f.projection
     x, y = world.x, world.y
-    R  = sqrt.(x.*x .+ y.*y)
+    R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
     ϕ  = atand.(x, -y)
 
     θ  = map(R) do Ri

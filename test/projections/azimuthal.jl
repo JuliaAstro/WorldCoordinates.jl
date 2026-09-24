@@ -19,8 +19,8 @@ end
     # ξ=η=0 reduces to the classical orthographic projection
     p = SlantOrthographic(0.0, 0.0)
     x, y = project(p)((ϕ=[30.0], θ=[60.0]))
-    @test x[1] ≈ cosd(60)*sind(30) atol=1e-12
-    @test y[1] ≈ -cosd(60)*cosd(30) atol=1e-12
+    @test x[1] ≈ rad2deg(1)*cosd(60)*sind(30) atol=1e-12
+    @test y[1] ≈ -rad2deg(1)*cosd(60)*cosd(30) atol=1e-12
 end
 
 @testset "ZenithalEquidistant" begin
@@ -120,6 +120,6 @@ end
     # μ=0 is independent of (ϕc, θc) and reduces to the Gnomonic projection
     xs, ys = project(AzimuthalSlant(0.0, 0.0, 90.0))((ϕ=ϕ, θ=θ))
     xg, yg = project(Gnomonic())((ϕ=ϕ, θ=θ))
-    @test xs ≈ xg atol=1e-12
-    @test ys ≈ yg atol=1e-12
+    @test xs ≈ xg rtol=1e-12
+    @test ys ≈ yg rtol=1e-12
 end

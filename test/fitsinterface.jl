@@ -2,6 +2,9 @@ include(joinpath(@__DIR__, "..", "fitsinterface", "transform.jl"))
 include(joinpath(@__DIR__, "..", "fitsinterface", "projection.jl"))
 include(joinpath(@__DIR__, "..", "fitsinterface", "spectral.jl"))
 include(joinpath(@__DIR__, "..", "fitsinterface", "distortion.jl"))
+include(joinpath(@__DIR__, "..", "fitsinterface", "sip.jl"))
+include(joinpath(@__DIR__, "..", "fitsinterface", "tpv.jl"))
+include(joinpath(@__DIR__, "..", "fitsinterface", "dss.jl"))
 
 @testset "Celestial pipeline assembled from header builders" begin
     # Greisen & Calabretta 2002, Sect. 7.3.1 (the same RA---TAN/DEC--TAN
@@ -14,7 +17,7 @@ include(joinpath(@__DIR__, "..", "fitsinterface", "distortion.jl"))
     header = Dict(
         "CTYPE1" => "RA---TAN", "CTYPE2" => "DEC--TAN",
         "CRPIX1" => 256.0, "CRPIX2" => 257.0,
-        "CDELT1" => -0.003*(π/180), "CDELT2" => 0.003*(π/180),
+        "CDELT1" => -0.003, "CDELT2" => 0.003,
         "CRVAL1" => 45.83, "CRVAL2" => 63.57,
         "LONPOLE" => 180.0,
     )
@@ -283,4 +286,180 @@ end
 
     # Genuinely unrecognized CPDISja values still error
     @test_throws ErrorException distortionsheader(Dict("CPDIS1" => "SIP"), 1)
+end
+
+@testset "SIP distortion assembled from header builders" begin
+    # Real Spitzer-IRAC Channel 4 coefficients (Shupe, Moshir, Hook, Li,
+    # Makovoz & Narron 2005, "The SIP Convention...", Sect. 3), also
+    # matching WCSLIB 8.7's own SIP.keyrec test fixture structure.
+    header = Dict(
+        "CRPIX1" => 128.0, "CRPIX2" => 128.0,
+        "A_ORDER" => 2, "A_0_2" => 1.569e-5, "A_1_1" => 5.232e-5, "A_2_0" => 3.31e-5,
+        "B_ORDER" => 2, "B_0_2" => 4.172e-5, "B_1_1" => 2.213e-5, "B_2_0" => -9.819e-7,
+    )
+
+    # Term enumeration for A_ORDER=2 must give exactly the 3 real degree-2
+    # coefficients, in (p,q) order (0,2),(1,1),(2,0) — no degree-0/1 terms
+    # (SIP's f/g are, by definition, strictly quadratic-and-higher), and no
+    # missing degree-2 combination.
+    pdA = sippolynomial(header, "A", (128.0, 128.0))
+    @test pdA.termcoeff == [1.569e-5, 5.232e-5, 3.31e-5]
+    @test pdA.termvarpower == [0.0 2.0; 1.0 1.0; 2.0 0.0]
+
+    d = sipheader(header, 2, 1, 2)
+    f, finv = distort(d), distort_inv(d)
+
+    # At CRPIX exactly, u=v=0, so the correction must be exactly zero —
+    # cheap, exact, not tolerance-dependent.
+    @test f([128.0, 128.0]) == [128.0, 128.0]
+
+    # Round trip at a representative pixel away from CRPIX (so the
+    # distortion is actually nonzero) — no published numeric example
+    # exists for this (unlike Paper IV's ρ example), so this is a
+    # self-consistency check against the real, published coefficients,
+    # via distort_inv's existing general Newton-iteration inversion.
+    p = [50.0, 200.0]
+    pcorr = f(p)
+    @test pcorr != p   # confirm the distortion is actually nonzero here
+    @test finv(pcorr) ≈ p atol=1e-6
+end
+
+@testset "TPV distortion assembled from header builders" begin
+    # Term-table regression check against WCSLIB 8.7's dis.h documented
+    # table (cross-checked independently against its tpd3() evaluator too
+    # — see fitsinterface/tpv.jl's design notes): pin down both ends and
+    # m=8 ("xxy"), the specific term used to trace the per-axis "x=own,
+    # y=other" swap convention, the detail most at risk of a
+    # transcription bug that a round-trip test alone wouldn't catch.
+    @test TPV_TERMS[1] == (0, 0, 0)    # m=0: constant
+    @test TPV_TERMS[2] == (1, 0, 0)    # m=1: x
+    @test TPV_TERMS[3] == (0, 1, 0)    # m=2: y
+    @test TPV_TERMS[4] == (0, 0, 1)    # m=3: r
+    @test TPV_TERMS[9] == (2, 1, 0)    # m=8: xxy
+    @test TPV_TERMS[40] == (0, 0, 7)   # m=39: r^7
+    @test length(TPV_TERMS) == 40
+
+    # Identity check: with only the "no correction" baseline (PV*_1=1.0)
+    # present, every term coefficient must be exactly zero after the
+    # m=1 -> m=1-1 conversion.
+    d0 = tpvheader(Dict("PV1_1" => 1.0, "PV2_1" => 1.0), 2, 1, 2)
+    @test all(iszero, d0.corrections[1].termcoeff)
+    @test all(iszero, d0.corrections[2].termcoeff)
+
+    # Real coefficients from WCSLIB 8.7's SIPTPV.keyrec test fixture
+    # (C/test/SIPTPV.keyrec, "native TPV representation" — the *same*
+    # real Palomar Transient Factory distortion also encoded as SIP in
+    # the same file, per its own header comments). m=11 (a radial term)
+    # is absent in this real example, confirming the default works.
+    header = Dict(
+        "PV1_1" => 1.0, "PV1_4" => -0.01616956178892100, "PV1_5" => -0.00517474938746320,
+        "PV1_6" => -0.00023850435805678, "PV1_7" => 0.00629760478963159,
+        "PV1_8" => 0.00397207946734115, "PV1_9" => -0.00067729620645185,
+        "PV1_10" => 0.00050354679706662, "PV1_12" => -0.00097355342974408,
+        "PV1_13" => -0.00102312736844768, "PV1_14" => 0.00025362356834782,
+        "PV1_15" => -0.00020021192475813, "PV1_16" => -6.2162660705097e-05,
+        "PV2_1" => 1.0, "PV2_4" => -0.00074364565692291, "PV2_5" => 0.00018425002539649,
+        "PV2_6" => 0.02197159197666640, "PV2_7" => -7.5449775263740e-05,
+        "PV2_8" => 0.00064935718511019, "PV2_9" => -0.00081219646536117,
+        "PV2_10" => -0.01050984336151780, "PV2_12" => -2.1755521894303e-05,
+        "PV2_13" => -7.9010371768005e-05, "PV2_14" => -0.00015571170306733,
+        "PV2_15" => 0.00016933561718011, "PV2_16" => 0.00186540574051853,
+    )
+    d = tpvheader(header, 2, 1, 2)
+    f, finv = distort(d), distort_inv(d)
+
+    # TPV operates on *intermediate world coordinates* (ξ,η — post-CD-matrix,
+    # typically degree-scale, not pixel-scale): a pixel-scale test point
+    # (e.g. hundreds) would blow up through the up-to-7th-degree terms.
+    # A realistic field extent for this fixture is ~0.3-0.6 deg (its own
+    # CD1_1 ~ 2.9e-4 deg/pixel over ~2048 pixels).
+    p = [0.05, -0.03]
+    pcorr = f(p)
+    @test pcorr != p   # confirm the distortion is actually nonzero here
+    @test finv(pcorr) ≈ p atol=1e-9
+end
+
+@testset "DSS distortion assembled from header builders" begin
+    # Real STScI DSS archive header (object 'IC418'), from WCSLIB 8.7's
+    # C/test/DSS.keyrec test fixture. Only AMDX1-13/AMDY1-13 are nonzero
+    # (14-20 are historical colour/magnitude terms, not read by dssheader —
+    # see its module docstring).
+    header = Dict(
+        "PPO3" => 177500.000000, "PPO6" => 177500.000000,
+        "XPIXELSZ" => 15.0295, "YPIXELSZ" => 15.0000,
+        "CNPIX1" => 6498, "CNPIX2" => 19120,
+        "PLTRAH" => 5, "PLTRAM" => 22, "PLTRAS" => 16.12,
+        "PLTDECSN" => "-", "PLTDECD" => 14, "PLTDECM" => 57, "PLTDECS" => 10.8,
+        "AMDX1" => 67.1586924213, "AMDX2" => -0.319046525929, "AMDX3" => -307.222397476,
+        "AMDX4" => -2.94727512097e-5, "AMDX5" => 3.57034551060e-5, "AMDX6" => -7.81953205318e-6,
+        "AMDX7" => 0.0, "AMDX8" => 2.01662503008e-6, "AMDX9" => -6.78953469514e-8,
+        "AMDX10" => 2.32375502821e-6, "AMDX11" => -5.70870090870e-8, "AMDX12" => 0.0, "AMDX13" => 0.0,
+        "AMDY1" => 67.1648535547, "AMDY2" => 0.317194761999, "AMDY3" => 295.118096783,
+        "AMDY4" => 1.99924027359e-6, "AMDY5" => -5.19116622905e-5, "AMDY6" => 1.19237255768e-5,
+        "AMDY7" => 0.0, "AMDY8" => 2.02173052273e-6, "AMDY9" => -6.68994178481e-8,
+        "AMDY10" => 2.11529862425e-6, "AMDY11" => -6.66974464403e-8, "AMDY12" => 0.0, "AMDY13" => 0.0,
+    )
+
+    d = dssheader(header, 2, 1, 2)
+
+    # Derived-parameter regression check against the fixture's own WCSNAMEA
+    # section — CRPIX/PC/CDELT/CRVAL "computed by WCSLIB using the method
+    # derived in Sect. 5.2 of WCS Paper IV" — matched to full published
+    # precision, the strongest check available in this arc so far.
+    @test d.pixel_to_mm.shift ≈ [5009.62946648, -7580.52942578] atol=1e-6
+    @test d.pixel_to_mm.shear ≈ [0.0150286420582 7.12554775909e-5; -7.09812292194e-5 0.0150005197625] atol=1e-12
+    @test d.mm_to_deg.scale ≈ [-0.0186562573103, 0.0186562573103] atol=1e-12
+    @test d.crval[1] ≈ 80.5671666667 atol=1e-9
+    @test d.crval[2] ≈ -14.953 atol=1e-9
+
+    # Full pipeline: pixel -> mm (PC-only affine) -> sequent distortion
+    # (mm-space) -> mm -> deg (CDELT-only affine) -> native -> celestial.
+    ϕ0, θ0 = 0.0, 90.0
+    ϕp = 180.0
+    αp, δp = nativepole(ϕ0, θ0, d.crval[1], d.crval[2], ϕp)
+    sphere = Spherical(ϕ0, θ0, d.crval[1], d.crval[2], ϕp, δp, αp, δp)
+    proj = Gnomonic()
+
+    pixel_to_sky = rotate_inv(sphere) ∘ deproject(proj) ∘ affine_inv(d.mm_to_deg) ∘
+                   distort(d.distortions) ∘ affine_inv(d.pixel_to_mm)
+    sky_to_pixel = inverse(pixel_to_sky)
+
+    # Independent from-scratch computation via Paper IV Eqs. (27)-(32),
+    # evaluated directly from the same raw header values (no package
+    # internals), at an arbitrary pixel away from CRPIX so the higher-order
+    # terms are actually exercised.
+    p1, p2 = 100.0, 100.0
+    Xc, Yc = header["PPO3"]/1000, header["PPO6"]/1000
+    Rx, Ry = header["XPIXELSZ"]/1000, header["YPIXELSZ"]/1000
+    P1 = p1 + (header["CNPIX1"] - 0.5)
+    P2 = p2 + (header["CNPIX2"] - 0.5)
+    X = Xc - Rx*P1
+    Y = Ry*P2 - Yc
+    AMDX = [header["AMDX$m"] for m in 1:13]
+    AMDY = [header["AMDY$m"] for m in 1:13]
+    Ξ = AMDX[1]*X + AMDX[2]*Y + AMDX[3] + AMDX[4]*X^2 + AMDX[5]*X*Y + AMDX[6]*Y^2 +
+        AMDX[7]*(X^2+Y^2) + AMDX[8]*X^3 + AMDX[9]*X^2*Y + AMDX[10]*X*Y^2 +
+        AMDX[11]*Y^3 + AMDX[12]*X*(X^2+Y^2) + AMDX[13]*X*(X^2+Y^2)^2
+    H = AMDY[1]*Y + AMDY[2]*X + AMDY[3] + AMDY[4]*Y^2 + AMDY[5]*X*Y + AMDY[6]*X^2 +
+        AMDY[7]*(X^2+Y^2) + AMDY[8]*Y^3 + AMDY[9]*X*Y^2 + AMDY[10]*X^2*Y +
+        AMDY[11]*X^3 + AMDY[12]*Y*(X^2+Y^2) + AMDY[13]*Y*(X^2+Y^2)^2
+    ξ, η = Ξ/3600, H/3600
+    κ = π/180
+    αc, δc = d.crval
+    α_expected = αc + atand(κ*ξ/cosd(δc), 1 - κ*η*tand(δc))
+    δ_expected = atand((κ*η + tand(δc))*cosd(α_expected - αc), 1 - κ*η*tand(δc))
+
+    celest = pixel_to_sky((x=p1, y=p2))
+    @test celest.α ≈ α_expected atol=1e-9
+    @test celest.δ ≈ δ_expected atol=1e-9
+
+    pixel_rt = sky_to_pixel(celest)
+    @test [pixel_rt.x, pixel_rt.y] ≈ [p1, p2] atol=1e-6
+
+    # Term-table spot check: accumulated coefficients at representative
+    # slots, direct from the fixture's AMDX values.
+    A0 = -[header["AMDX$m"] for m in 1:13] ./ sqrt(abs(header["AMDX1"]*header["AMDY1"] - header["AMDX2"]*header["AMDY2"]))
+    pdlon = d.distortions.corrections[1]
+    @test pdlon.termcoeff[4] ≈ A0[4] + A0[7] atol=1e-14
+    @test pdlon.termcoeff[12] ≈ 2*A0[13] atol=1e-14
 end

@@ -3,13 +3,12 @@
     @test roundtrips(ConicPerspective(45.0, 0.0), ϕ, θ)
     @test roundtrips(ConicPerspective(-45.0, 25.0), ϕ, -θ)
 
-    # θa=90, η=0 (tangent at the pole) is the Gnomonic projection,
-    # up to the constant of proportionality (180/π) built into the conic
-    # radius formulæ (unlike the zenithal projections, which use R0=1)
+    # θa=90, η=0 (tangent at the pole) is exactly the Gnomonic projection:
+    # both conventions use R0=180/π by default here
     xc, yc = project(ConicPerspective(90.0, 0.0))((ϕ=ϕ, θ=θ))
     xg, yg = project(Gnomonic())((ϕ=ϕ, θ=θ))
-    @test xc ≈ (180/π).*xg atol=1e-8
-    @test yc ≈ (180/π).*yg atol=1e-8
+    @test xc ≈ xg atol=1e-8
+    @test yc ≈ yg atol=1e-8
 end
 
 @testset "ConicEqualArea" begin

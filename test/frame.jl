@@ -24,7 +24,7 @@ end
 
 @testset "Graph introspection" begin
     # Same pieces as test/pipeline.jl's Table 6 example
-    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003].*(π/180))
+    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003])
     sphere = Spherical(0.0, 90.0, 45.83, 63.57, 180.0, 63.57, 45.83, 63.57)
     proj = Gnomonic()
 
@@ -67,7 +67,7 @@ end
 end
 
 @testset "Graph inverse round-trip" begin
-    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003].*(π/180))
+    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003])
     sphere = Spherical(0.0, 90.0, 45.83, 63.57, 180.0, 63.57, 45.83, 63.57)
     proj = Gnomonic()
 
@@ -98,7 +98,7 @@ end
 end
 
 @testset "outputkeys" begin
-    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003].*(π/180))
+    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003])
     sphere = Spherical(0.0, 90.0, 45.83, 63.57, 180.0, 63.57, 45.83, 63.57)
     proj = Gnomonic()
 
@@ -149,7 +149,7 @@ end
 end
 
 @testset "Graph construction verification" begin
-    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003].*(π/180))
+    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003])
     sphere = Spherical(0.0, 90.0, 45.83, 63.57, 180.0, 63.57, 45.83, 63.57)
     proj = Gnomonic()
     pixeltocelestial = inverse(affine(a) ∘ project(proj) ∘ rotate(sphere))
@@ -173,7 +173,7 @@ end
 @testset "Graph show" begin
     pixelframe = Frame(:pixel, (:x, :y))
     skyframe = Frame(:sky, (:α, :δ))
-    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003].*(π/180))
+    a = Affine([256.0, 257.0], [1.0 0.0; 0.0 1.0], [-0.003, 0.003])
     sphere = Spherical(0.0, 90.0, 45.83, 63.57, 180.0, 63.57, 45.83, 63.57)
     proj = Gnomonic()
     pixeltocelestial = inverse(affine(a) ∘ project(proj) ∘ rotate(sphere))

@@ -13,7 +13,7 @@ include(joinpath(@__DIR__, "..", "asdfinterface", "frame.jl"))
     header = Dict(
         "CTYPE1" => "RA---TAN", "CTYPE2" => "DEC--TAN",
         "CRPIX1" => 256.0, "CRPIX2" => 257.0,
-        "CDELT1" => -0.003*(π/180), "CDELT2" => 0.003*(π/180),
+        "CDELT1" => -0.003, "CDELT2" => 0.003,
         "CRVAL1" => 45.83, "CRVAL2" => 63.57,
         "LONPOLE" => 180.0,
     )
