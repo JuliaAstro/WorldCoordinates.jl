@@ -1,8 +1,8 @@
-# Relies on affineheader/sphericalheader/projectiontype/spectralheader
-# (plus spectralheader's SPECTRALTYPE/splitspectralctype/spectralinputkey
-# helpers) already being defined by test/fitsinterface.jl's own includes
-# (see test/runtests.jl, which includes fitsinterface.jl immediately
-# before this file).
+# Relies on affineheader/sphericalheader/projectiontype/spectralheader/
+# distortionsheader (plus spectralheader's SPECTRALTYPE/splitspectralctype/
+# spectralinputkey helpers) already being defined by test/fitsinterface.jl's
+# own includes (see test/runtests.jl, which includes fitsinterface.jl
+# immediately before this file).
 include(joinpath(@__DIR__, "..", "asdfinterface", "frame.jl"))
 
 @testset "Celestial Graph (Frame) assembled from header builders" begin
@@ -80,4 +80,39 @@ end
 
     @test ggrism((w=1801.7,)).λₐ ≈ 522.52e-9 atol=1e-15
     @test inverse(ggrism)((λₐ=522.52e-9,)).w ≈ 1801.7 atol=1e-6
+end
+
+@testset "Distortion Graph (Frame) assembled from header builders" begin
+    # Same Polynomial correction as test/fitsinterface.jl's distortion
+    # testset (δ = 0.1*p1, axis 1 only), via distortiongraphheader's
+    # Frame/Graph wrapping. Both frames share the same generic axis names
+    # (:p1, :p2, ...), matching Distortions/distort's own convention (see
+    # test/distortion.jl's `f((p1=10.0, p2=5.0))` usage) — distort is
+    # pass-through-keyed, so there's no declared-type-style renaming here,
+    # only the frame names (:pixel vs :corrected) distinguish the two ends.
+    header = Dict(
+        "CPDIS1" => "Polynomial",
+        "DP1.NAXES" => 1, "DP1.AXIS.1" => 1,
+        "DP1.NTERMS" => 1, "DP1.TERM.1.COEFF" => 0.1, "DP1.TERM.1.VAR.1" => 1.0,
+    )
+    g = distortiongraphheader(header, 2)
+
+    @test framenames(g) == (:pixel, :corrected)
+    @test inputframe(g).axes == (:p1, :p2)
+    @test inputframe(g).unit == (:pix, :pix)
+
+    corrected = g((p1 = 10.0, p2 = 5.0))
+    @test corrected == (p1 = 11.0, p2 = 5.0)   # 10 + 0.1*10 = 11; axis 2 untouched
+
+    pixel_to_corrected = getgraph(g, :pixel, :corrected)
+    corrected_to_pixel = getgraph(g, :corrected, :pixel)
+    @test pixel_to_corrected((p1 = 10.0, p2 = 5.0)) == corrected
+
+    rt = corrected_to_pixel(corrected)
+    @test rt.p1 ≈ 10.0 atol=1e-8
+    @test rt.p2 ≈ 5.0 atol=1e-8
+
+    ginv = inverse(g)
+    @test framenames(ginv) == (:corrected, :pixel)
+    @test ginv(corrected).p1 ≈ 10.0 atol=1e-8
 end
