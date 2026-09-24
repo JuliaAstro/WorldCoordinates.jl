@@ -166,7 +166,7 @@ end
     @test spectralheader(header3, 1) isa redefine{Frequency,RadialVelocity}
 end
 
-@testset "Distortion (Polynomial) pipeline assembled from header builders (Sect. 2.5, 3.1)" begin
+@testset "Distortion pipeline assembled from header builders (Sect. 2.5, 3.1, 3.4)" begin
     # Paper IV's own Sect. 3.1 worked example: ρ = √(x²+y²), encoded as the
     # one auxiliary variable (NAUX:1, AUX.1.COEFF/POWER.0/1/2), with a
     # single term δ=ρ (NTERMS:1, TERM.1.COEFF:1, TERM.1.AUX.1:1) — the same
@@ -226,6 +226,61 @@ end
     @test distortionsheader(Dict("CPDIS1" => "Polynomial", "DP1.NAXES" => 1,
         "DP1.AXIS.1" => 1, "DP1.NTERMS" => 0), 2) isa Distortions
 
-    # Unrecognized CPDISja values error (only "Polynomial" is supported here)
-    @test_throws ErrorException distortionsheader(Dict("CPDIS1" => "Lookup"), 1)
+    # --- Lookup (GridDistortion, Sect. 3.4) ---
+
+    # 1-D case: same numbers as test/distortion.jl's own 1-D GridDistortion
+    # testset. The extension header (CRPIXĵ/CDELTĵ/CRVALĵ) is a *separate*
+    # Dict from the main image header, simulating Paper IV's own
+    # EXTNAME='WCSDVARR' extension (Sect. 3.4) — a genuinely different FITS
+    # HDU, not additional DPja records.
+    header_gd = Dict("DP1.NAXES" => 1, "DP1.AXIS.1" => 1)
+    extheader_gd = Dict("CRPIX1" => 1.0, "CDELT1" => 1.0, "CRVAL1" => 1.0)
+    C_gd = [0.0, 1.0, 4.0, 9.0]
+    gd, axes_gd = griddistortionheader(header_gd, extheader_gd, C_gd, 1)
+    @test axes_gd == (1,)
+    @test gd((1.0,)) == 0.0
+    @test gd((4.0,)) == 9.0
+    @test gd((2.5,)) ≈ 2.5
+
+    # 2-D case: same numbers as test/distortion.jl's own 2-D GridDistortion
+    # testset.
+    header_gd2 = Dict("DP1.NAXES" => 2, "DP1.AXIS.1" => 1, "DP1.AXIS.2" => 2)
+    extheader_gd2 = Dict(
+        "CRPIX1" => 1.0, "CRPIX2" => 1.0, "CDELT1" => 1.0, "CDELT2" => 1.0,
+        "CRVAL1" => 1.0, "CRVAL2" => 1.0,
+    )
+    C_gd2 = reshape([0.0, 1.0, 2.0, 10.0, 11.0, 12.0], 2, 3)
+    gd2, axes_gd2 = griddistortionheader(header_gd2, extheader_gd2, C_gd2, 1)
+    @test axes_gd2 == (1, 2)
+    @test gd2((1.0, 1.0)) == C_gd2[1, 1]
+    @test gd2((2.0, 3.0)) == C_gd2[2, 3]
+    @test gd2((1.5, 1.0)) ≈ (C_gd2[1, 1] + C_gd2[2, 1])/2
+
+    # End-to-end distortionsheader + affine composition for a Lookup axis,
+    # via the `extensions` keyword mapping DPja.EXTVER => (extheader, data).
+    header4 = Dict(
+        "CPDIS1" => "Lookup",
+        "DP1.NAXES" => 1, "DP1.AXIS.1" => 1,
+        "CRPIX1" => 0.0, "CRPIX2" => 0.0,
+        "CDELT1" => 1.0, "CDELT2" => 1.0,
+    )
+    extheader4 = Dict("CRPIX1" => 1.0, "CDELT1" => 1.0, "CRVAL1" => 1.0)
+    C4 = [0.0, 1.0, 4.0, 9.0]
+    d4 = distortionsheader(header4, 2; extensions=Dict(1 => (extheader4, C4)))
+    a4 = affineheader(header4, 2)
+    chain4 = affine_inv(a4) ∘ distort(d4)
+
+    w4 = chain4((p1 = 2.0, p2 = 5.0))
+    @test w4 == (p1 = 3.0, p2 = 5.0)   # pixel 2.0 -> array index 2.0 -> C[2]=1.0, so 2+1=3
+
+    invchain4 = inverse(chain4)
+    @test invchain4(w4).p1 ≈ 2.0 atol=1e-8
+    @test invchain4(w4).p2 ≈ 5.0 atol=1e-8
+
+    # A Lookup axis with no matching entry in `extensions` errors clearly
+    @test_throws ErrorException distortionsheader(
+        Dict("CPDIS1" => "Lookup", "DP1.NAXES" => 1, "DP1.AXIS.1" => 1), 1)
+
+    # Genuinely unrecognized CPDISja values still error
+    @test_throws ErrorException distortionsheader(Dict("CPDIS1" => "SIP"), 1)
 end

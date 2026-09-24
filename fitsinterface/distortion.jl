@@ -1,16 +1,20 @@
 """
 Simulated FITS-header interface for the distortion part of the World
 Coordinate System, building WorldCoordinates.jl's `PolynomialDistortion`/
-`Distortions` from header keyword values, following Greisen, Calabretta,
-Valdes & Allen 2004 ("Representations of distortions in FITS world
-coordinate systems", Paper IV, unpublished draft), Sect. 2.5, 3.1.
+`GridDistortion`/`Distortions` from header keyword values, following
+Greisen, Calabretta, Valdes & Allen 2004 ("Representations of distortions
+in FITS world coordinate systems", Paper IV, unpublished draft), Sect. 2.5,
+3.1, 3.4.
 
-Only the `Polynomial` distortion type is covered here. `Lookup` requires a
-second, separate FITS extension (its own CRPIX/CDELT/CRVAL plus the
-correction-array data, selected via `DPja.EXTVER`) — a genuinely different
-shape from every other function in this directory, and out of scope here.
-`Cubic-spline`/`B-spline` have no defined keyword scheme at all: Paper IV's
-Sects. 3.2/3.3 are each a single, unfinished placeholder sentence.
+`Polynomial` and `Lookup` are covered here. `Lookup`'s correction array
+lives in a second, separate FITS extension (`EXTNAME='WCSDVARR'`, selected
+via `DPja.EXTVER`) with its own `CRPIXĵ`/`CDELTĵ`/`CRVALĵ` header and image
+data — a genuinely different shape from a single flat header `Dict`, so
+[`griddistortionheader`](@ref) takes that extension's header and data as
+separate arguments, rather than smuggling non-keyword array data into a
+keyword `Dict`. `Cubic-spline`/`B-spline` have no defined keyword scheme at
+all: Paper IV's Sects. 3.2/3.3 are each a single, unfinished placeholder
+sentence, so they remain out of scope regardless.
 
 Following this codebase's existing simplification for other record-valued
 FITS keywords (e.g. `PVi_ma` is already flattened to plain dict keys like
@@ -84,22 +88,67 @@ function polynomialheader(header::AbstractDict, j::Integer; prefix::AbstractStri
 end
 
 """
+Build a `GridDistortion` from a simulated FITS header's `DPja` axis-coupling
+keywords (`NAXES`/`AXIS.ĵ`, same convention as [`polynomialheader`](@ref))
+plus a *separate* extension header and data array — simulating Paper IV's
+`EXTNAME='WCSDVARR'` extension (Sect. 3.4), which is genuinely a different
+FITS HDU from the main image header, not additional `DPja` records.
+`extheader` supplies the extension's own (unprefixed) `CRPIXĵ`/`CDELTĵ`/
+`CRVALĵ` keywords — Paper IV's r̂ĵ/ŝĵ/ŵĵ — required, with no default,
+matching `affineheader`'s existing convention for the same keywords. `C` is
+that extension's image data.
+
+Returns `(distortion, axes)`, same shape as [`polynomialheader`](@ref).
+"""
+function griddistortionheader(header::AbstractDict, extheader::AbstractDict,
+        C::AbstractArray, j::Integer; prefix::AbstractString="DP")
+    key = "$prefix$j"
+    Nhat = Int(get(header, "$key.NAXES", 0))
+    Nhat > 0 || error("griddistortionheader: $key.NAXES is required and must be > 0")
+    ndims(C) == Nhat ||
+        error("griddistortionheader: $key.NAXES=$Nhat does not match ndims(C)=$(ndims(C))")
+
+    axes = ntuple(n̂ -> Int(get(header, "$key.AXIS.$n̂", n̂)), Nhat)
+
+    VT = valtype(extheader)
+    V = isconcretetype(VT) && VT <: Real ? VT : Float64
+    crpix = ntuple(n̂ -> V(extheader["CRPIX$n̂"]), Nhat)
+    cdelt = ntuple(n̂ -> V(extheader["CDELT$n̂"]), Nhat)
+    crval = ntuple(n̂ -> V(extheader["CRVAL$n̂"]), Nhat)
+
+    gd = GridDistortion(crpix, cdelt, crval, Array(C))
+    return (gd, axes)
+end
+
+"""
 Build a full `Distortions` collection spanning `n` image axes from a
 simulated FITS header, checking `CPDISja` (or `CQDISia` for sequent
 distortions — pass `sequent=true`) per axis: an axis with no `CPDISja` key
-is left uncorrected (`nothing`); an axis with `CPDISja = "Polynomial"` is
-built via [`polynomialheader`](@ref); any other value errors (only
-`Polynomial` is supported here — see this file's module docstring for why
-`Lookup`/`Cubic-spline`/`B-spline` are out of scope).
+is left uncorrected (`nothing`); `CPDISja = "Polynomial"` is built via
+[`polynomialheader`](@ref); `CPDISja = "Lookup"` is built via
+[`griddistortionheader`](@ref), using `DPja.EXTVER` (default 1) to select
+the matching `(extheader, data)` pair from `extensions`; any other value
+errors (`Cubic-spline`/`B-spline` remain out of scope — see this file's
+module docstring).
 """
-function distortionsheader(header::AbstractDict, n::Integer; sequent::Bool=false)
+function distortionsheader(header::AbstractDict, n::Integer;
+        sequent::Bool=false, extensions::AbstractDict=Dict{Int,Any}())
     cpdiskey = sequent ? "CQDIS" : "CPDIS"
     dpprefix = sequent ? "DQ" : "DP"
     corrections = ntuple(n) do j
         cpdis = get(header, "$cpdiskey$j", nothing)
         cpdis === nothing && return (nothing, nothing)
-        cpdis == "Polynomial" || error("distortionsheader: unrecognized $cpdiskey$j: $cpdis")
-        return polynomialheader(header, j; prefix=dpprefix)
+        if cpdis == "Polynomial"
+            return polynomialheader(header, j; prefix=dpprefix)
+        elseif cpdis == "Lookup"
+            extver = Int(get(header, "$dpprefix$j.EXTVER", 1))
+            haskey(extensions, extver) ||
+                error("distortionsheader: no extension provided for $dpprefix$j.EXTVER=$extver")
+            extheader, C = extensions[extver]
+            return griddistortionheader(header, extheader, C, j; prefix=dpprefix)
+        else
+            error("distortionsheader: unrecognized $cpdiskey$j: $cpdis")
+        end
     end
     return Distortions(map(first, corrections), map(last, corrections))
 end
