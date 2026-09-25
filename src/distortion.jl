@@ -249,13 +249,20 @@ Sect. 2.5.1). Whether a `Distortions` object represents a *prior* correction
 it) is purely a matter of where it is placed in a `∘` chain — the
 mathematics (Sect. 2.1) does not distinguish them.
 """
-struct Distortions{N} <: AbstractTransform
-    corrections::Tuple
-    axes::Tuple
+struct Distortions{N,C<:Tuple,A<:Tuple} <: AbstractTransform
+    corrections::C
+    axes::A
     function Distortions(corrections::Tuple, axes::Tuple)
         length(corrections) == length(axes) ||
             error("Distortions: corrections and axes must have the same length")
-        return new{length(corrections)}(corrections, axes)
+        # Parametrizing on the concrete tuple types (rather than the
+        # abstract `Tuple` supertype) lets the compiler infer d.corrections[j]
+        # concretely once `j` is a compile-time-known index (see distort's
+        # ntuple-based forward pass below) -- heterogeneous correction types
+        # across axes (PolynomialDistortion/GridDistortion/nothing/...) are
+        # still fully supported, only the *declared* field type is now
+        # concrete per-instantiation, not the element types themselves.
+        return new{length(corrections), typeof(corrections), typeof(axes)}(corrections, axes)
     end
 end
 
@@ -275,12 +282,17 @@ function _distortioncorrection(c::AbstractDistortion, jaxes::Tuple, p, j)
 end
 _distortioncorrection(::Nothing, ::Nothing, p, j) = p[j]
 
-function (f::distort)(p::AbstractVector{<:Real})
+function (f::distort{<:Distortions{N}})(p::AbstractVector{<:Real}) where N
     d = f.transform
-    return [_distortioncorrection(d.corrections[j], d.axes[j], p, j) for j in eachindex(p)]
+    # ntuple (rather than a runtime `for j in eachindex(p)` loop) unrolls at
+    # compile time, so each literal index j accesses d.corrections[j]/
+    # d.axes[j] at a statically-known position in the (now concretely-typed,
+    # see Distortions) heterogeneous tuple -- a runtime-variable index into
+    # the same tuple would still be ::Any regardless of the field type.
+    return SVector(ntuple(j -> _distortioncorrection(d.corrections[j], d.axes[j], p, j), N))
 end
 function (f::distort)(nt::NamedTuple)
-    v = f(collect(values(nt)))
+    v = f(SVector(values(nt)))
     return NamedTuple{keys(nt)}(Tuple(v))
 end
 
@@ -313,6 +325,34 @@ function newton_distortinverse(Δ::Function, target::AbstractVector{<:Real};
 end
 
 """
+Same as the general `AbstractVector` method above, specialized for
+`StaticVector` targets (`SVector`, in practice): builds the Jacobian via
+`StaticArrays.setindex` (a non-mutating "functional update", returning a
+new `SVector` with one element replaced) and solves with `SMatrix`'s own
+allocation-free `\\`, instead of `zeros`/`copy`-ing a `Vector`/`Matrix`
+every iteration. `distort_inv`'s and `lookup_inv`'s callers construct an
+`SVector` target, so this method is the one actually hit in practice —
+the `AbstractVector` method remains as a fallback for arbitrary/non-
+static-sized use.
+"""
+function newton_distortinverse(Δ::Function, target::StaticVector{N,<:Real};
+    maxiter::Int=100, tol::Real=1e-10, h::Real=1e-6) where N
+
+    p = float.(target)
+    for _ in 1:maxiter
+        F = p .+ Δ(p) .- target
+        maximum(abs, F) < tol && return p
+
+        J = reduce(hcat, ntuple(N) do j
+            pp, pn = setindex(p, p[j] + h, j), setindex(p, p[j] - h, j)
+            ((pp .+ Δ(pp)) .- (pn .+ Δ(pn))) ./ 2h
+        end)
+        p = p - J \ F
+    end
+    error("newton_distortinverse: failed to converge within $maxiter iterations")
+end
+
+"""
 Functor applying the inverse of a [`Distortions`](@ref) collection's
 correction: given the corrected pixel vector, recovers the original pixel
 vector via [`newton_distortinverse`](@ref) (distortion functions have no
@@ -322,17 +362,18 @@ general analytic inverse, Paper IV, Sect. 2.2). Registered with
 struct distort_inv{T<:Distortions}
     transform::T
 end
-function (f::distort_inv)(target::AbstractVector{<:Real})
+function (f::distort_inv{<:Distortions{N}})(target::AbstractVector{<:Real}) where N
     d = f.transform
     function Δ(p)
-        return [d.corrections[j] === nothing ? zero(eltype(p)) :
+        return SVector(ntuple(N) do j
+            d.corrections[j] === nothing ? zero(eltype(p)) :
                 d.corrections[j](ntuple(i -> p[d.axes[j][i]], length(d.axes[j])))
-                for j in eachindex(p)]
+        end)
     end
-    return newton_distortinverse(Δ, target)
+    return newton_distortinverse(Δ, SVector{N}(target))
 end
 function (f::distort_inv)(nt::NamedTuple)
-    v = f(collect(values(nt)))
+    v = f(SVector(values(nt)))
     return NamedTuple{keys(nt)}(Tuple(v))
 end
 

@@ -4,11 +4,11 @@ correlated tabular axes share one `(M+1)`-dimensional coordinate array `C`
 (dims `M, K₁,...,Kₘ`), each axis indexed via its own optional 1-D indexing
 vector (empty ⇒ direct 1-based indexing, per Sect. 6.1.1).
 """
-struct TableLookup{M,T<:Real}
+struct TableLookup{M,T<:Real,D}
     Ψ::NTuple{M,Vector{T}}
-    C::Array{T}
+    C::Array{T,D}
 
-    function TableLookup{M,T}(Ψ::NTuple{M,Vector{T}}, C::Array{T}) where {M,T<:Real}
+    function TableLookup{M,T,D}(Ψ::NTuple{M,Vector{T}}, C::Array{T,D}) where {M,T<:Real,D}
         ndims(C) == M+1 || error("TableLookup: C must have M+1 = $(M+1) dimensions")
         size(C, 1) == M || error("TableLookup: size(C,1) must equal M = $M")
         for m in 1:M
@@ -23,10 +23,10 @@ struct TableLookup{M,T<:Real}
         # Jacobian.
         M > 1 && any(m -> size(C, m+1) <= 1, 1:M) &&
             error("TableLookup: degenerate axes (Kₘ=1) are forbidden when M>1")
-        return new{M,T}(Ψ, C)
+        return new{M,T,D}(Ψ, C)
     end
 end
-TableLookup(Ψ::NTuple{M,Vector{T}}, C::Array{T}) where {M,T<:Real} = TableLookup{M,T}(Ψ, C)
+TableLookup(Ψ::NTuple{M,Vector{T}}, C::Array{T,D}) where {M,T<:Real,D} = TableLookup{M,T,D}(Ψ, C)
 
 """
 Fractional index Υ of `ψ` in the monotonic (increasing or decreasing)
@@ -136,26 +136,26 @@ end
 `interpvalue(Cslices[m], Υ) == target[m]` for every `m`, given an initial
 guess `Υ0`. The general-`M` analogue of `newton_deproject`
 (`src/projections/azimuthal.jl`): multilinear interpolation has no
-closed-form inverse for `M>1`.
+closed-form inverse for `M>1`. `M` is fixed at the type level throughout
+(`TableLookup{M,T,D}`), so the accumulator is kept as an `SVector{M}`
+internally (`StaticArrays.setindex`, a non-mutating "functional update",
+builds each Jacobian column) rather than a `Vector`/`Matrix` rebuilt with
+`zeros`/`copy` every iteration — the public `NTuple`-based signature is
+unchanged.
 """
 function newton_tableinverse(Cslices::NTuple{M,AbstractArray}, target::NTuple{M,Real}, Υ0::NTuple{M,Real};
     maxiter::Int=100, tol::Real=1e-10, h::Real=1e-4) where M
 
-    Υ = collect(float.(Υ0))
+    Υ = SVector{M}(float.(Υ0))
     for _ in 1:maxiter
-        F = [interpvalue(Cslices[m], Tuple(Υ)) - target[m] for m in 1:M]
+        F = SVector(ntuple(m -> interpvalue(Cslices[m], Tuple(Υ)) - target[m], M))
         maximum(abs, F) < tol && return Tuple(Υ)
 
-        J = zeros(eltype(F), M, M)
-        for j in 1:M
-            Υp = copy(Υ); Υp[j] += h
-            Υn = copy(Υ); Υn[j] -= h
-            for m in 1:M
-                J[m, j] = (interpvalue(Cslices[m], Tuple(Υp)) - interpvalue(Cslices[m], Tuple(Υn)))/2h
-            end
-        end
-        δ = J \ F
-        Υ .-= δ
+        J = reduce(hcat, ntuple(M) do j
+            Υp, Υn = setindex(Υ, Υ[j] + h, j), setindex(Υ, Υ[j] - h, j)
+            SVector(ntuple(m -> (interpvalue(Cslices[m], Tuple(Υp)) - interpvalue(Cslices[m], Tuple(Υn)))/2h, M))
+        end)
+        Υ = Υ - J \ F
     end
     error("newton_tableinverse: failed to converge within $maxiter iterations")
 end
@@ -171,8 +171,8 @@ since there's no fixed set of field names for a general `M` — unlike
 Registered with `InverseFunctions.jl` so that `inverse(lookup(tbl)) ==
 lookup_inv(tbl)`.
 """
-struct lookup{M,T<:Real}
-    table::TableLookup{M,T}
+struct lookup{M,T<:Real,D}
+    table::TableLookup{M,T,D}
 end
 
 function (f::lookup{M})(nt::NamedTuple) where M
@@ -194,8 +194,8 @@ closed-form inverse, an `M`-dimensional Newton solve
 (`newton_tableinverse`) is used instead. Registered with
 `InverseFunctions.jl` so that `inverse(lookup_inv(tbl)) == lookup(tbl)`.
 """
-struct lookup_inv{M,T<:Real}
-    table::TableLookup{M,T}
+struct lookup_inv{M,T<:Real,D}
+    table::TableLookup{M,T,D}
 end
 
 function (f::lookup_inv{M})(nt::NamedTuple) where M

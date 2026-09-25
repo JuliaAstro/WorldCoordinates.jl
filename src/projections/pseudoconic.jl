@@ -84,22 +84,29 @@ outside [-90°,90°], so this brackets the search to the (native-latitude-sign)
 half of that range and bisects rather than using Newton's method, which can
 converge to the spurious root instead.
 """
-function (f::deproject{<:Polyconic})(x::Real, y::Real; maxiter::Int=100)
+function (f::deproject{<:Polyconic})(x::Real, y::Real; maxiter::Int=60)
     y == 0 && return (x, zero(y))
 
+    # Exits as soon as fmid converges to within tol rather than always
+    # spending all of maxiter iterations (a real, measured hot-path cost
+    # otherwise — see the identical fix for Airy's deproject). 60
+    # iterations is still the guaranteed worst-case bound: bisection
+    # halves the bracket each time, so by then the bracket width is far
+    # below any Float64-representable difference over this domain.
     fθ(θ) = x^2 - 2*rad2deg(1)*cotd(θ)*(y - θ) + (y - θ)^2
     lo, hi = y > 0 ? (1e-9, 90.0) : (-90.0, -1e-9)
     flo = fθ(lo)
+    θ = (lo + hi)/2
     for _ in 1:maxiter
-        mid  = (lo + hi)/2
-        fmid = fθ(mid)
+        θ  = (lo + hi)/2
+        fmid = fθ(θ)
+        abs(fmid) < 1e-12 && break
         if sign(fmid) == sign(flo)
-            lo, flo = mid, fmid
+            lo, flo = θ, fmid
         else
-            hi = mid
+            hi = θ
         end
     end
-    θ = (lo + hi)/2
 
     Rθ = rad2deg(1)*cotd(θ)
     # x = Rθ*sind(Aφ) and Rθ-(y-θ) = Rθ*cosd(Aφ), but Rθ<0 for θ<0, so (as in

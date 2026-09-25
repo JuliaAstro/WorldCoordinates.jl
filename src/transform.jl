@@ -8,20 +8,37 @@ and skew, and a per-axis scale factor.
 
 See Greisen & Calabretta 2002, section 2.1, Eq. (3).
 """
-struct Affine{Vs<:AbstractVector{<:Real}, M<:AbstractMatrix{<:Real}, Vc<:AbstractVector{<:Real}} <: AbstractTransform
+struct Affine{N,T<:Real,L} <: AbstractTransform
     "Pixel coordinates of the reference point"
-    shift::Vs
+    shift::SVector{N,T}
     "Linear transformation matrix, e.g. rotation and skew"
-    shear::M
+    shear::SMatrix{N,N,T,L}
     "Coordinate increment per axis at the reference point"
-    scale::Vc
+    scale::SVector{N,T}
     "Inverse of `shear`, cached at construction since `forward` needs it on every call"
-    invshear::M
+    invshear::SMatrix{N,N,T,L}
+end
 
-    function Affine(shift::Vs, shear::M, scale::Vc) where
-        {Vs<:AbstractVector{<:Real}, M<:AbstractMatrix{<:Real}, Vc<:AbstractVector{<:Real}}
-        return new{Vs,M,Vc}(shift, shear, scale, inv(shear))
-    end
+"""
+Outer constructor accepting plain `AbstractVector`/`AbstractMatrix` (as
+built by e.g. `fitsinterface/transform.jl`'s `affineheader` from
+runtime-determined-`n` header values), converting to `SVector`/`SMatrix`
+internally — the same "accept generic input, store as `StaticArrays`"
+pattern already used by [`PolynomialDistortion`](@ref). Since real WCS
+images have a handful of axes at most, every per-point `affine`/
+`affine_inv` evaluation then stays stack-allocated instead of paying for
+a `Vector`/`Matrix` heap allocation on every call.
+"""
+function Affine(shift::AbstractVector{<:Real}, shear::AbstractMatrix{<:Real}, scale::AbstractVector{<:Real})
+    N = length(shift)
+    length(scale) == N ||
+        error("Affine: scale must have length N = $N")
+    size(shear) == (N, N) ||
+        error("Affine: shear must be N×N = $N×$N")
+    T = float(promote_type(eltype(shift), eltype(shear), eltype(scale)))
+    L = N*N
+    shearS = SMatrix{N,N,T,L}(shear)
+    return Affine{N,T,L}(SVector{N,T}(shift), shearS, SVector{N,T}(scale), inv(shearS))
 end
 
 """
@@ -39,7 +56,7 @@ function (f::affine)(world::AbstractVector{<:Real})
     return f.transform.invshear * (world ./ f.transform.scale) .+ f.transform.shift
 end
 function (f::affine)(world::NamedTuple)
-    v = f(collect(values(world)))
+    v = f(SVector(values(world)))
     return NamedTuple{keys(world)}(Tuple(v))
 end
 
@@ -56,7 +73,7 @@ function (f::affine_inv)(pixel::AbstractVector{<:Real})
     return f.transform.scale .* (f.transform.shear * (pixel .- f.transform.shift))
 end
 function (f::affine_inv)(pixel::NamedTuple)
-    v = f(collect(values(pixel)))
+    v = f(SVector(values(pixel)))
     return NamedTuple{keys(pixel)}(Tuple(v))
 end
 
