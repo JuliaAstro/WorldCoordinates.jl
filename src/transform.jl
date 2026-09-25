@@ -203,6 +203,23 @@ function rotationmatrix(sphere::Spherical)
 end
 
 """
+Elemental rotation matrix about the x-axis by `θ` degrees (positive `θ` =
+counterclockwise looking down the +x axis, i.e. a passive/frame rotation —
+matches `astropy.modeling.rotations`/SOFA.jl's `Rx` convention, except in
+degrees rather than radians, consistent with every angle elsewhere in
+this package). Compose a rotation sequence with ordinary matrix
+multiplication, e.g. `Rz(γ)*Ry(β)*Rx(α)` applies `Rx(α)` first, then
+`Ry(β)`, then `Rz(γ)`.
+"""
+Rx(θ::Real) = SMatrix{3,3}(1, 0, 0, 0, cosd(θ), -sind(θ), 0, sind(θ), cosd(θ))
+
+"Elemental rotation matrix about the y-axis by `θ` degrees. See [`Rx`](@ref)."
+Ry(θ::Real) = SMatrix{3,3}(cosd(θ), 0, sind(θ), 0, 1, 0, -sind(θ), 0, cosd(θ))
+
+"Elemental rotation matrix about the z-axis by `θ` degrees. See [`Rx`](@ref)."
+Rz(θ::Real) = SMatrix{3,3}(cosd(θ), -sind(θ), 0, sind(θ), cosd(θ), 0, 0, 0, 1)
+
+"""
 Functor applying the forward direction of a [`Spherical`](@ref) transform
 (celestial to native coordinates). Registered with `InverseFunctions.jl` so
 that `inverse(rotate(s)) == rotate_inv(s)`.
@@ -244,3 +261,37 @@ inverse(f::rotate_inv) = rotate(f.transform)
 
 outputkeys(::rotate) = (:ϕ, :θ)
 outputkeys(::rotate_inv) = (:α, :δ)
+
+"""
+Embed a point on the unit sphere, given as native spherical coordinates
+`(ϕ,θ)` in degrees, as Cartesian `(x,y,z)`. Registered with
+`InverseFunctions.jl` so that `inverse(asunitsphere) == asunitsphere_inv`.
+
+A plain function rather than a struct-wrapped functor (unlike every other
+transform in this package): it has no parameters to hold, matching
+`n_air`/`rotationmatrix`/`nativepole`'s existing precedent for fixed-
+formula transforms.
+
+See gwcs's `geometry.SphericalToCartesian`. gwcs's `ToDirectionCosines`/
+`FromDirectionCosines` (a vector's direction cosines, treating it as
+`(x,y,1)` regardless of its actual `z`) are *not* ported here: composing
+`asunitsphere`/`asunitsphere_inv` with `project`/`deproject` of `Gnomonic`,
+using its natural (unscaled-by-`rad2deg(1)`) radius, reproduces the same
+geometry (up to a `φ=0`-axis relabeling), so a separate implementation
+would be redundant.
+"""
+asunitsphere(nt::NamedTuple) = (x=cosd(nt.θ)*cosd(nt.ϕ), y=cosd(nt.θ)*sind(nt.ϕ), z=sind(nt.θ))
+
+"""
+Recover native spherical coordinates `(ϕ,θ)`, in degrees, from a Cartesian
+point `(x,y,z)` (assumed on, or radially projected onto, the unit sphere).
+Registered with `InverseFunctions.jl` so that `inverse(asunitsphere_inv)
+== asunitsphere`.
+"""
+asunitsphere_inv(nt::NamedTuple) = (ϕ=atand(nt.y, nt.x), θ=atand(nt.z, hypot(nt.x, nt.y)))
+
+inverse(::typeof(asunitsphere)) = asunitsphere_inv
+inverse(::typeof(asunitsphere_inv)) = asunitsphere
+
+outputkeys(::typeof(asunitsphere)) = (:x, :y, :z)
+outputkeys(::typeof(asunitsphere_inv)) = (:ϕ, :θ)

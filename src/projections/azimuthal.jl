@@ -171,6 +171,13 @@ end
 Gnomonic projection: a zenithal projection with no additional parameters.
 
 See Calabretta & Greisen 2002, section 5.1.3.
+
+Composing `deproject`/`project` of this type (using its natural,
+unscaled-by-`rad2deg(1)` radius) with [`asunitsphere`](@ref)/
+[`asunitsphere_inv`](@ref) is the same geometry as gwcs's
+`geometry.ToDirectionCosines`/`FromDirectionCosines` (a vector's direction
+cosines, treating it as `(x,y,1)`), up to a `φ=0`-axis relabeling — that
+pair isn't implemented separately in this package for that reason.
 """
 struct Gnomonic <: AzimuthalProjection
 end

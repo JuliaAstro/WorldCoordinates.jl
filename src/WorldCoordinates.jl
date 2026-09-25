@@ -15,9 +15,11 @@ include("spectral.jl")
 include("grism.jl")
 include("table.jl")
 include("distortion.jl")
+include("spectroscopy.jl")
 
 export AbstractTransform, Affine, Spherical, Grism
-export affine, affine_inv, rotate, rotate_inv, disperse, disperse_inv, tilt, tilt_inv, inverse
+export affine, affine_inv, rotate, rotate_inv, disperse, disperse_inv, tilt, tilt_inv, inverse,
+    asunitsphere, asunitsphere_inv
 
 export Frame, Graph, frames, framenames, inputframe, outputframe, getgraph, outputkeys
 
@@ -35,12 +37,14 @@ export SpectralType, Frequency, VacuumWavelen, AirWavelen, RadialVelocity, Radio
     Energy, Wavenumber, OpticalVelocity, Redshift, Beta
 export redefine, spectralsymbol
 
-export rotationmatrix, project, deproject, derivative, expS, logS, n_air,
+export rotationmatrix, Rx, Ry, Rz, project, deproject, derivative, expS, logS, n_air,
     defaultlonpole, nativepole
 
 export TableLookup, lookup, lookup_inv
 
 export AbstractDistortion, PolynomialDistortion, GridDistortion,
     CubicSplineDistortion, BSplineDistortion, Distortions, distort, distort_inv
+
+export Grating1D, Grating3D, Snell, Sellmeier, SellmeierZemax
 
 end
