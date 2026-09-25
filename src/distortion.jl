@@ -189,19 +189,31 @@ package's own convention for filling that gap, reusing the same grid-array/
 (Sect. 3.4, Eq. (16)) but with a global natural cubic spline along each axis
 in place of multilinear interpolation.
 """
-struct CubicSplineDistortion{Nhat,T<:Real} <: AbstractDistortion
+struct CubicSplineDistortion{Nhat,T<:Real,S} <: AbstractDistortion
     crpix::NTuple{Nhat,T}
     cdelt::NTuple{Nhat,T}
     crval::NTuple{Nhat,T}
     C::Array{T,Nhat}
+    "Axis-1 splines, one per combination of the trailing `Nhat-1` axes' grid indices (flattened in `CartesianIndices` order), cached at construction since `f.C` never changes afterward"
+    splines::Vector{S}
 end
-CubicSplineDistortion(crpix::NTuple{Nhat,<:Real}, cdelt::NTuple{Nhat,<:Real}, crval::NTuple{Nhat,<:Real},
-    C::Array{<:Real,Nhat}) where {Nhat} =
-    CubicSplineDistortion(promote(crpix, cdelt, crval)..., float.(C))
+function CubicSplineDistortion(crpix::NTuple{Nhat,<:Real}, cdelt::NTuple{Nhat,<:Real}, crval::NTuple{Nhat,<:Real},
+        C::Array{<:Real,Nhat}) where {Nhat}
+    Cf = float.(C)
+    t = Float64.(1:size(Cf, 1))
+    restdims = size(Cf)[2:end]
+    splines = vec([CubicSpline(vec(Cf[:, Tuple(idx)...]), t) for idx in CartesianIndices(restdims)])
+    return CubicSplineDistortion(promote(crpix, cdelt, crval)..., Cf, splines)
+end
 
 function (f::CubicSplineDistortion{Nhat})(p::NTuple{Nhat,Real}) where Nhat
     Υ = distortionindex(f.crpix, f.cdelt, f.crval, f.C, p)
-    return tensorproductinterp((u, t) -> CubicSpline(u, t), f.C, Υ)
+    restdims = size(f.C)[2:end]
+    reduced = Array{Float64}(undef, restdims...)
+    for (k, idx) in enumerate(CartesianIndices(restdims))
+        reduced[idx] = f.splines[k](Υ[1])
+    end
+    return tensorproductinterp((u, t) -> CubicSpline(u, t), reduced, Base.tail(Υ))
 end
 function (f::CubicSplineDistortion{Nhat})(nt::NamedTuple) where Nhat
     p = Nhat == 1 ? (nt.p,) : nt.p
@@ -217,20 +229,32 @@ part of Paper IV, see Sect. 3.3), reusing the same grid-array indexing
 convention as [`GridDistortion`](@ref). `degree` (the B-spline degree) has
 no paper or WCSLIB precedent; it is this convention's own parameter.
 """
-struct BSplineDistortion{Nhat,T<:Real} <: AbstractDistortion
+struct BSplineDistortion{Nhat,T<:Real,S} <: AbstractDistortion
     crpix::NTuple{Nhat,T}
     cdelt::NTuple{Nhat,T}
     crval::NTuple{Nhat,T}
     C::Array{T,Nhat}
     degree::Int
+    "Axis-1 splines, one per combination of the trailing `Nhat-1` axes' grid indices (flattened in `CartesianIndices` order), cached at construction since `f.C` never changes afterward"
+    splines::Vector{S}
 end
-BSplineDistortion(crpix::NTuple{Nhat,<:Real}, cdelt::NTuple{Nhat,<:Real}, crval::NTuple{Nhat,<:Real},
-    C::Array{<:Real,Nhat}, degree::Integer) where {Nhat} =
-    BSplineDistortion(promote(crpix, cdelt, crval)..., float.(C), Int(degree))
+function BSplineDistortion(crpix::NTuple{Nhat,<:Real}, cdelt::NTuple{Nhat,<:Real}, crval::NTuple{Nhat,<:Real},
+        C::Array{<:Real,Nhat}, degree::Integer) where {Nhat}
+    Cf = float.(C)
+    t = Float64.(1:size(Cf, 1))
+    restdims = size(Cf)[2:end]
+    splines = vec([BSplineInterpolation(vec(Cf[:, Tuple(idx)...]), t, Int(degree), :Average) for idx in CartesianIndices(restdims)])
+    return BSplineDistortion(promote(crpix, cdelt, crval)..., Cf, Int(degree), splines)
+end
 
 function (f::BSplineDistortion{Nhat})(p::NTuple{Nhat,Real}) where Nhat
     Υ = distortionindex(f.crpix, f.cdelt, f.crval, f.C, p)
-    return tensorproductinterp((u, t) -> BSplineInterpolation(u, t, f.degree, :Average), f.C, Υ)
+    restdims = size(f.C)[2:end]
+    reduced = Array{Float64}(undef, restdims...)
+    for (k, idx) in enumerate(CartesianIndices(restdims))
+        reduced[idx] = f.splines[k](Υ[1])
+    end
+    return tensorproductinterp((u, t) -> BSplineInterpolation(u, t, f.degree, :Average), reduced, Base.tail(Υ))
 end
 function (f::BSplineDistortion{Nhat})(nt::NamedTuple) where Nhat
     p = Nhat == 1 ? (nt.p,) : nt.p
