@@ -5,6 +5,7 @@ include(joinpath(@__DIR__, "..", "fitsinterface", "distortion.jl"))
 include(joinpath(@__DIR__, "..", "fitsinterface", "sip.jl"))
 include(joinpath(@__DIR__, "..", "fitsinterface", "tpv.jl"))
 include(joinpath(@__DIR__, "..", "fitsinterface", "dss.jl"))
+include(joinpath(@__DIR__, "..", "fitsinterface", "wat.jl"))
 
 @testset "Celestial pipeline assembled from header builders" begin
     # Greisen & Calabretta 2002, Sect. 7.3.1 (the same RA---TAN/DEC--TAN
@@ -462,4 +463,174 @@ end
     pdlon = d.distortions.corrections[1]
     @test pdlon.termcoeff[4] ≈ A0[4] + A0[7] atol=1e-14
     @test pdlon.termcoeff[12] ≈ 2*A0[13] atol=1e-14
+end
+
+@testset "TNX distortion assembled from header builders" begin
+    # watterms regression check against fits.gsfc.nasa.gov/registry/tnx/tnxdoc.html's
+    # own two explicit examples: order=4,4/half-cross -> 10 terms in the
+    # documented C00,C10,C20,C30,C01,C11,C21,C02,C12,C03 order; order=3,3/
+    # half-cross -> 6 terms (also used below for the ZPX testset).
+    @test watterms(4, 4, 2) == ((0,0),(1,0),(2,0),(3,0),(0,1),(1,1),(2,1),(0,2),(1,2),(0,3))
+    @test watterms(3, 3, 2) == ((0,0),(1,0),(2,0),(0,1),(1,1),(0,2))
+    @test length(watterms(4, 4, 1)) == 16   # full cross-terms
+    @test length(watterms(4, 4, 0)) == 7    # no cross-terms
+
+    # tnxdoc.html's own worked example (Figure 1/2): a plain-polynomial
+    # (surface_type=3) surface, order 4,4, half cross-terms. Cross-checked
+    # against the doc's own fully-expanded algebraic formula (Sect. "In the
+    # example with a simple polynomial..."), computed independently here
+    # from the same real coefficients (Figure 2's two columns).
+    header_doc = Dict(
+        "CRPIX1" => 4268.3258, "CRPIX2" => 2256.2481,
+        "CD1_1" => -6.8295807e-08, "CD2_1" => 7.3313414e-05,
+        "CD1_2" => 7.374228e-05, "CD2_2" => -1.1927219e-06,
+        "CTYPE1" => "RA---TNX", "CTYPE2" => "DEC--TNX",
+        "CRVAL1" => 310.08145293602507, "CRVAL2" => 20.663666538998399,
+        "WAT1_001" => "wtype=tnx axtype=ra lngcor = \"3. 4. 4. 2. " *
+            "-0.3171856965643079 -0.0150652479325533 -0.3126038394350166 -0.1511955040928311 " *
+            "0.002318100364838772 0.01749134520424022 -0.01082784423020123 -0.1387962673564234 " *
+            "-4.307309762939804E-4 0.009069288008295441 0.002875265278754504 -0.04487658756007625 " *
+            "-0.1058043162287004 -0.0686214765375767 \"",
+        "WAT2_001" => "wtype=tnx axtype=dec latcor = \"3. 4. 4. 2. " *
+            "-0.3171856965643079 -0.0150652479325533 -0.3126038394350166 -0.1511955040928311 " *
+            "0.005534819578784082 0.01258790793029932 0.01016780085575339 0.01541083298696018 " *
+            "0.03531979587941362 0.0150096457430599 -0.1086479352595234 0.0399806086902122 " *
+            "0.02341002785565408 -0.07773808393244387 \"",
+    )
+
+    d_doc = tnxheader(header_doc, 2, 1, 2)
+    f_doc = distort(d_doc)
+    xi, eta = 0.05, -0.1
+    lngcor = 0.002318100364838772 + 0.01749134520424022*xi + (-0.01082784423020123)*xi^2 +
+        (-0.1387962673564234)*xi^3 + (-4.307309762939804e-4)*eta + (-0.04487658756007625)*eta^2 +
+        (-0.0686214765375767)*eta^3 + 0.009069288008295441*xi*eta + 0.002875265278754504*xi^2*eta +
+        (-0.1058043162287004)*xi*eta^2
+    latcor = 0.005534819578784082 + 0.01258790793029932*xi + 0.01016780085575339*xi^2 +
+        0.01541083298696018*xi^3 + 0.03531979587941362*eta + 0.0399806086902122*eta^2 +
+        (-0.07773808393244387)*eta^3 + 0.0150096457430599*xi*eta + (-0.1086479352595234)*xi^2*eta +
+        0.02341002785565408*xi*eta^2
+    corrected = f_doc([xi, eta])
+    @test corrected[1] ≈ xi + lngcor atol=1e-12
+    @test corrected[2] ≈ eta + latcor atol=1e-12
+
+    # Real WCSLIB 8.7 C/test/TNX.keyrec fixture: a Chebyshev (surface_type=1)
+    # surface, order 4,4, half cross-terms, exercised via literal multi-card
+    # WAT1_001../005 entries (unlike header_doc's single-card convenience
+    # form) to genuinely test WATj_nnn concatenation. Cross-checked against
+    # an *independent* direct evaluation of Σ Cmn·Tm(xin)·Tn(etan) via the
+    # Chebyshev recurrence computed here (not through chebyshevmono/
+    # watpolynomial), the key correctness check for the expansion path.
+    header_real = Dict(
+        "WAT1_001" => "wtype=tnx axtype=ra lngcor = \"1. 4. 4. 2. 0.001557694712335736 0.305",
+        "WAT1_002" => "7102603054315 0.005633525451388214 0.1588647710905971 -2.72411800297",
+        "WAT1_003" => "7662E-4 -5.016761279169355E-5 -6.340301962177909E-4 -1.0797192943864",
+        "WAT1_004" => "45E-4 1.534942429540643E-5 -2.213747676057557E-4 2.327260049467782E-",
+        "WAT1_005" => "5 -4.002114665208721E-5 -4.983803710224544E-5 8.510395910450919E-6 \"",
+        "WAT2_001" => "wtype=tnx axtype=dec latcor = \"1. 4. 4. 2. 0.001557694712335736 0.30",
+        "WAT2_002" => "57102603054315 0.005633525451388214 0.1588647710905971 -5.7496618045",
+        "WAT2_003" => "44368E-5 2.798727771824332E-5 -8.197621587790417E-5 -4.7555453405034",
+        "WAT2_004" => "02E-6 -5.527174083684728E-5 -3.848408247593560E-4 -1.042206172116658",
+        "WAT2_005" => "E-4 -9.938238339522108E-5 1.44544039115055E-5 -1.55190291513441E-5 \"",
+    )
+
+    pdlon = watpolynomial(header_real, 1, "lngcor")
+
+    ximin, ximax, etamin, etamax = 0.001557694712335736, 0.3057102603054315,
+        0.005633525451388214, 0.1588647710905971
+    lngcoeffs = (-2.724118002977662e-4, -5.016761279169355e-5, -6.340301962177909e-4,
+        -1.079719294386445e-4, 1.534942429540643e-5, -2.213747676057557e-4,
+        2.327260049467782e-5, -4.002114665208721e-5, -4.983803710224544e-5, 8.510395910450919e-6)
+
+    xi2, eta2 = 0.1, 0.05
+    xin = (2*xi2 - (ximax + ximin))/(ximax - ximin)
+    etan = (2*eta2 - (etamax + etamin))/(etamax - etamin)
+
+    function chebyshevpowers(x, maxdeg)
+        T = zeros(maxdeg + 1)
+        T[1] = 1.0
+        maxdeg >= 1 && (T[2] = x)
+        for k in 2:maxdeg
+            T[k+1] = 2x*T[k] - T[k-1]
+        end
+        return T
+    end
+    Tx, Ty = chebyshevpowers(xin, 3), chebyshevpowers(etan, 3)
+    lngcor_expected = sum(c*Tx[m+1]*Ty[n+1] for ((m, n), c) in zip(watterms(4, 4, 2), lngcoeffs))
+
+    @test pdlon((xi2, eta2)) ≈ lngcor_expected atol=1e-12
+
+    # Full pipeline round trip (CD-matrix affine + sequent distortion +
+    # Gnomonic + Spherical), at a pixel away from CRPIX.
+    d_real = tnxheader(header_real, 2, 1, 2)
+    a = cdaffineheader(header_doc, 2)   # reuse header_doc's real CRPIX/CD/CRVAL
+    sphere = sphericalheader(header_doc, 1, 2)
+    proj = Gnomonic()
+
+    pixel_to_sky = rotate_inv(sphere) ∘ deproject(proj) ∘ distort(d_doc) ∘ affine_inv(a)
+    sky_to_pixel = inverse(pixel_to_sky)
+
+    p = [4300.0, 2300.0]
+    celest = pixel_to_sky((x=p[1], y=p[2]))
+    pixel_rt = sky_to_pixel(celest)
+    @test [pixel_rt.x, pixel_rt.y] ≈ p atol=1e-6
+end
+
+@testset "ZPX distortion assembled from header builders" begin
+    # Real WCSLIB 8.7 C/test/ZPX.keyrec fixture (== zpx.html's own worked
+    # example): plain-polynomial (surface_type=3), order 3,3, half
+    # cross-terms, plus ZPN projp0-5 embedded in the same WAT string.
+    header = Dict(
+        "CRPIX1" => 4167.56175625891, "CRPIX2" => 4120.25894749731,
+        "CD1_1" => -5.2588308681025e-8, "CD2_1" => -7.2772379161132e-5,
+        "CD1_2" => -7.2753930850119e-5, "CD2_2" => -1.8637632244742e-8,
+        "CTYPE1" => "RA---ZPX", "CTYPE2" => "DEC--ZPX",
+        "CRVAL1" => 320.687374999995, "CRVAL2" => 36.908555555556,
+        "WAT1_001" => "wtype=zpx axtype=ra projp0=0. projp1=1. projp2=0. projp3=337.74 proj" *
+            "p4=0. projp5=632052. lngcor = \"3. 3. 3. 2. 0.001876397956622823 0.29" *
+            "99113930557312 0.1542460039112511 0.3032873851581314 1.9247409545894" *
+            "95E-5 -1.348328290485618E-5 1.414186703253352E-4 -1.792784764381400E" *
+            "-4 -1.276226238774833E-4 4.339217671825231E-4 \"",
+        "WAT2_001" => "wtype=zpx axtype=dec projp0=0. projp1=1. projp2=0. projp3=337.74 pro" *
+            "jp4=0. projp5=632052. latcor = \"3. 3. 3. 2. 0.001876397956622823 0.2" *
+            "999113930557312 0.1542460039112511 0.3032873851581314 9.963957331149" *
+            "402E-5 -1.378185066830135E-4 1.559892401479664E-4 -8.280442729203771" *
+            "E-4 3.966701903249366E-4 0.001678960379199465 \"",
+    )
+
+    @test watterms(3, 3, 2) == ((0,0),(1,0),(2,0),(0,1),(1,1),(0,2))
+
+    r = zpxheader(header, 2, 1, 2)
+    @test r.proj isa ZenithalPolynomial
+    @test r.proj.p == (0.0, 1.0, 0.0, 337.74, 0.0, 632052.0)
+
+    # Doc's own algebraic cross-check (same shape as the TNX plain-
+    # polynomial case above), using this fixture's real coefficients. Note
+    # order 3,3/half-cross-terms gives only 6 terms (C00,C10,C20,C01,C11,
+    # C02 -- no cubic terms, unlike the order-4 TNX example above); the
+    # coefficients themselves are the *last* 6 numbers in the WAT string
+    # (the 4 numbers before them are xmin/xmax/ymin/ymax, unused for a
+    # plain-polynomial surface, not coefficients).
+    xi, eta = 0.05, -0.1
+    lngcor = 1.924740954589495e-5 + (-1.348328290485618e-5)*xi + 1.414186703253352e-4*xi^2 +
+        (-1.792784764381400e-4)*eta + (-1.276226238774833e-4)*xi*eta + 4.339217671825231e-4*eta^2
+
+    f = distort(r.distortions)
+    corrected = f([xi, eta])
+    @test corrected[1] ≈ xi + lngcor atol=1e-12
+
+    # Full pipeline round trip through ZenithalPolynomial's project/deproject.
+    a = cdaffineheader(header, 2)
+    sphere = sphericalheader(header, 1, 2)
+
+    pixel_to_sky = rotate_inv(sphere) ∘ deproject(r.proj) ∘ distort(r.distortions) ∘ affine_inv(a)
+    sky_to_pixel = inverse(pixel_to_sky)
+
+    p = [4200.0, 4150.0]
+    celest = pixel_to_sky((x=p[1], y=p[2]))
+    pixel_rt = sky_to_pixel(celest)
+    # Looser than the other round-trip checks in this file: ZenithalPolynomial's
+    # deproject uses its own Newton solve for χ (src/projections/azimuthal.jl),
+    # which accumulates slightly more error through the full chain than a
+    # closed-form deprojection (e.g. Gnomonic's) does.
+    @test [pixel_rt.x, pixel_rt.y] ≈ p atol=1e-5
 end
