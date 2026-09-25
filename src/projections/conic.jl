@@ -151,24 +151,34 @@ struct ConicOrthomorphic{T<:Real} <: ConicProjection
     θa::T
     "Half the angular separation of the two standard parallels, in degrees. Default 0 (a single standard parallel)"
     η::T
+    "Cone constant, cached at construction: both this and `S` need `log`/several `cosd`/`ψvar` calls to
+    compute, and `radius`/`colatitude` are each called once per point by the generic
+    `project`/`deproject{<:ConicProjection}` methods, and `Y0` a further time per call — recomputing from
+    `θa`/`η` on every one of those would repeat the same expensive calls redundantly"
+    C::T
+    "Scale factor, cached for the same reason as `C`"
+    S::T
 end
-ConicOrthomorphic(θa::Real, η::Real) = ConicOrthomorphic(promote(θa, η)...)
+function ConicOrthomorphic(θa::Real, η::Real)
+    θa, η = promote(θa, η)
+    C = if η == 0
+        sind(θa)
+    else
+        θ1, θ2 = θa - η, θa + η
+        log(cosd(θ1)/cosd(θ2))/log(ψvar(θ1)/ψvar(θ2))
+    end
+    θ1 = θa - η
+    S = rad2deg(1)*cosd(θ1)/(C*ψvar(θ1)^C)
+    return ConicOrthomorphic(θa, η, C, S)
+end
 
 "tan((90°-θ)/2), the variable in terms of which the conformal conic's radius is a simple power law"
 ψvar(θ::Real) = tand((90 - θ)/2)
 
-function coneconstant(p::ConicOrthomorphic)
-    p.η == 0 && return sind(p.θa)
-    θ1, θ2 = p.θa - p.η, p.θa + p.η
-    return log(cosd(θ1)/cosd(θ2))/log(ψvar(θ1)/ψvar(θ2))
-end
+coneconstant(p::ConicOrthomorphic) = p.C
 
 "Scale factor relating tan((90°-θ)/2) to the radius of a conformal conic projection"
-function scale(p::ConicOrthomorphic)
-    C = coneconstant(p)
-    θ1 = p.θa - p.η
-    return rad2deg(1)*cosd(θ1)/(C*ψvar(θ1)^C)
-end
+scale(p::ConicOrthomorphic) = p.S
 
 radius(p::ConicOrthomorphic, θ::Real) = scale(p)*ψvar(θ)^coneconstant(p)
 

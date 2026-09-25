@@ -121,9 +121,9 @@ lowercase functor wrapper: there is no "parameters vs. evaluation" split to
 preserve here, since `forward` already *is* the precomputed composed
 closure.
 """
-struct Graph{S<:Tuple}
+struct Graph{S<:Tuple,F}
     steps::S
-    forward::Any
+    forward::F
 
     function Graph(steps::Vararg{Pair{<:Frame},N}) where N
         N >= 1 || error("Graph: at least one step is required")
@@ -145,7 +145,7 @@ struct Graph{S<:Tuple}
             end
         end
         forward = foldl((acc, t) -> t ∘ acc, transforms; init=identity)
-        return new{typeof(steps)}(steps, forward)
+        return new{typeof(steps),typeof(forward)}(steps, forward)
     end
 end
 
