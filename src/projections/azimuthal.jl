@@ -420,19 +420,28 @@ function (f::deproject{<:Airy})(world::NamedTuple)
     R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
     ϕ  = atand.(x, -y)
 
+    # Bisection (airyR has no closed-form inverse). Exits as soon as fmid
+    # converges to within tol rather than always spending all 60
+    # iterations — a real, measured hot-path cost, since each iteration
+    # calls airyR (log/tan) twice. 60 iterations is still the guaranteed
+    # worst-case bound: bisection halves the bracket each time, so by then
+    # the bracket width is far below any Float64-representable difference
+    # for R's O(1) magnitude, and further iterations couldn't change `mid`.
     θ  = map(R) do Ri
         lo, hi = -90.0, 90.0
         flo = airyR(lo, p.θb) - Ri
-        for _ in 1:100
+        mid = (lo + hi)/2
+        for _ in 1:60
             mid  = (lo + hi)/2
             fmid = airyR(mid, p.θb) - Ri
+            abs(fmid) < 1e-12 && break
             if sign(fmid) == sign(flo)
                 lo, flo = mid, fmid
             else
                 hi = mid
             end
         end
-        (lo + hi)/2
+        mid
     end
     return (ϕ=ϕ, θ=θ)
 end

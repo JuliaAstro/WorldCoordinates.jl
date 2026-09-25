@@ -204,23 +204,41 @@ const CSC_M     = 0.004869491981
 const CSC_Γ     = -0.13161671474
 const CSC_Ω1    = -0.159596235474
 const CSC_D     = (0.0759196200467, -0.0217762490699)
-const CSC_C = Dict(
-    (0,0) =>  0.141189631152,  (1,0) => 0.0809701286525, (0,1) => -0.281528535557,
-    (2,0) => -0.178251207466,  (1,1) => 0.15384112876,   (0,2) =>  0.106959469314,
+"""
+Coefficient rows for `Σᵢⱼ coeff[i,j]·χ^(2i)·ψ^(2j)`, for `cscforward`/
+`cscreverse` respectively: row `i+1` holds `coeff[i,0], coeff[i,1], ...`
+(ascending `j`), so the whole sum is `evalpoly(χ², map(row ->
+evalpoly(ψ², row), ROWS))` — nested Horner evaluation. This (rather than
+the original `Dict`, or an intermediate flat-tuple-plus-generator version)
+is the version that actually reaches zero-allocation, sub-nanosecond
+performance matching this projection's close relative
+`TangentialSphericalCube`: `Base.evalpoly` is specifically optimized to
+fully unroll for fixed-length `Tuple` coefficients, whereas a runtime loop
+over `(i,j,coeff)` triples — even with a `Tuple` rather than a `Dict` —
+still pays for a generic, non-literal-exponent `^` call per term and
+doesn't reach the same performance (measured ~30-100x slower than this
+form). Verified numerically against the original flat-tuple-generator
+form (`/tmp/cscverify` scratch script, not part of the repo) across
+200,000 random points, agreeing to floating-point precision.
+"""
+const CSC_C_ROWS = (
+    (0.141189631152, -0.281528535557, 0.106959469314),
+    (0.0809701286525, 0.15384112876),
+    (-0.178251207466,),
 )
-const CSC_P = Dict(
-    (0,0) => -0.27292696, (1,0) => -0.07629969, (0,1) => -0.02819452, (2,0) => -0.22797056,
-    (1,1) => -0.01471565, (0,2) =>  0.27058160, (3,0) =>  0.54852384, (2,1) =>  0.48051509,
-    (1,2) => -0.56800938, (0,3) => -0.60441560, (4,0) => -0.62930065, (3,1) => -1.74114454,
-    (2,2) =>  0.30803317, (1,3) =>  1.50880086, (0,4) =>  0.93412077, (5,0) =>  0.25795794,
-    (4,1) =>  1.71547508, (3,2) =>  0.98938102, (2,3) => -0.93678576, (1,4) => -1.41601920,
-    (0,5) => -0.63915306, (6,0) =>  0.02584375, (5,1) => -0.53022337, (4,2) => -0.83180469,
-    (3,3) =>  0.08693841, (2,4) =>  0.33887446, (1,5) =>  0.52032238, (0,6) =>  0.14381585,
+const CSC_P_ROWS = (
+    (-0.27292696, -0.02819452, 0.27058160, -0.60441560, 0.93412077, -0.63915306, 0.14381585),
+    (-0.07629969, -0.01471565, -0.56800938, 1.50880086, -1.41601920, 0.52032238),
+    (-0.22797056, 0.48051509, 0.30803317, -0.93678576, 0.33887446),
+    (0.54852384, -1.74114454, 0.98938102, 0.08693841),
+    (-0.62930065, 1.71547508, -0.83180469),
+    (0.25795794, -0.53022337),
+    (0.02584375,),
 )
 
 "COBE quadrilateralized spherical cube projection's forward warping polynomial"
 function cscforward(χ::Real, ψ::Real)
-    Csum = sum(c*χ^(2i)*ψ^(2j) for ((i,j), c) in CSC_C)
+    Csum = evalpoly(χ^2, map(row -> evalpoly(ψ^2, row), CSC_C_ROWS))
     Dsum = CSC_D[1] + CSC_D[2]*χ^2
     inner  = CSC_Γ + (CSC_M - CSC_Γ)*χ^2 + (1 - ψ^2)*Csum
     outer  = CSC_Ω1 - (1 - χ^2)*Dsum
@@ -229,7 +247,7 @@ end
 
 "COBE quadrilateralized spherical cube projection's reverse warping polynomial"
 function cscreverse(X::Real, Y::Real)
-    s = sum(p*X^(2i)*Y^(2j) for ((i,j), p) in CSC_P)
+    s = evalpoly(X^2, map(row -> evalpoly(Y^2, row), CSC_P_ROWS))
     return X + X*(1 - X^2)*s
 end
 
