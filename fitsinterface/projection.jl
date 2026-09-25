@@ -40,6 +40,8 @@ const PROJECTION = Dict{String,Type}(
     "TSC" => TangentialSphericalCube,
     "QSC" => QuadrilateralizedSphericalCube,
     "CSC" => COBESphericalCube,
+    "HPX" => HPX,
+    "XPH" => XPH,
 )
 
 """

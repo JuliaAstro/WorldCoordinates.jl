@@ -41,6 +41,7 @@ const θ = [80.0, 60.0, 45.0, 89.0, 1.0]
     include("projections/pseudoconic.jl")
     include("projections/pseudocylindrical.jl")
     include("projections/quadcube.jl")
+    include("projections/healpix.jl")
 
     @testset "Scalar inputs" begin
         ϕs, θs = 30.0, 60.0

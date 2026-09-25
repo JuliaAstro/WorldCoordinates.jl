@@ -29,6 +29,7 @@ export CylindricalProjection, CylindricalPerspective, CylindricalEqualArea, Plat
 export PseudoconicProjection, BonneEqualArea, Polyconic
 export PseudocylindricalProjection, SansonFlamsteed, Parabolic, Mollweide, HammerAitoff
 export QuadCubeProjection, TangentialSphericalCube, QuadrilateralizedSphericalCube, COBESphericalCube
+export HEALPixProjection, HPX, XPH
 
 export SpectralType, Frequency, VacuumWavelen, AirWavelen, RadialVelocity, RadioVelocity,
     Energy, Wavenumber, OpticalVelocity, Redshift, Beta
