@@ -8,6 +8,7 @@ import InverseFunctions: inverse
 
 include("constants.jl")
 include("transform.jl")
+include("axes.jl")
 include("frame.jl")
 include("projection.jl")
 include("projections/pseudocylindrical.jl")
@@ -18,6 +19,7 @@ include("distortion.jl")
 include("spectroscopy.jl")
 
 export AbstractTransform, Affine, Spherical, Grism
+export onaxes
 export affine, affine_inv, rotate, rotate_inv, disperse, disperse_inv, tilt, tilt_inv, inverse,
     asunitsphere, asunitsphere_inv
 
