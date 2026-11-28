@@ -26,6 +26,7 @@ const θ = [80.0, 60.0, 45.0, 89.0, 1.0]
 
 @testset "WorldCoordinates.jl" begin
     include("transform.jl")
+    include("axes.jl")
     include("spectral.jl")
     include("grism.jl")
     include("table.jl")
