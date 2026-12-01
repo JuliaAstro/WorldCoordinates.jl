@@ -141,8 +141,11 @@ end
     @test nativepole(0.0, -80.0, 200.0, -90.0, 180.0)[1] == 200.0
 
     # special case 6: θ0=0, δ0=0, φp-φ0=±90° leaves δp undetermined by
-    # Eq. (8); LATPOLE has no default and must be given explicitly
-    @test_throws ErrorException nativepole(0.0, 0.0, 10.0, 0.0, 90.0)
+    # Eq. (8), and it is LATPOLE, which is 90° if it is not given (Paper II has
+    # no default there, and WCSLIB has the default of LATPOLE)
+    @test nativepole(0.0, 0.0, 10.0, 0.0, 90.0)[2] == 90.0
+    @test nativepole(0.0, 0.0, 10.0, 0.0, 90.0) == nativepole(0.0, 0.0, 10.0, 0.0, 90.0; latpole=90.0)
+    @test nativepole(0.0, 0.0, 10.0, 0.0, -90.0)[2] == 90.0
     αp3, δp3 = nativepole(0.0, 0.0, 10.0, 0.0, 90.0; latpole=40.0)
     @test δp3 == 40.0
 
