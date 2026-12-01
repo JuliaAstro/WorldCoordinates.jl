@@ -92,7 +92,7 @@ See Calabretta & Greisen 2002, section 5.6.1.
 struct TangentialSphericalCube <: QuadCubeProjection
 end
 
-"Tangential spherical cube projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  Tangential spherical cube projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::project{<:TangentialSphericalCube})(ϕ::Real, θ::Real)
     face, ξ, η, ζ = facecoordinates(ϕ, θ)
     χ, ψ = ξ/ζ, η/ζ
@@ -100,14 +100,14 @@ function (f::project{<:TangentialSphericalCube})(ϕ::Real, θ::Real)
     return (φc + 45*χ, θc + 45*ψ)
 end
 
-"Tangential spherical cube projection from native to planar coordinates"
+#  Tangential spherical cube projection from native to planar coordinates
 function (f::project{<:TangentialSphericalCube})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x, y = ϕ isa AbstractVector ? elementwise(f, ϕ, θ) : f(ϕ, θ)
     return (x=x, y=y)
 end
 
-"Tangential spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  Tangential spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::deproject{<:TangentialSphericalCube})(x::Real, y::Real)
     layout = facelayout(x, y)
     layout === nothing && return (NaN, NaN)
@@ -118,7 +118,7 @@ function (f::deproject{<:TangentialSphericalCube})(x::Real, y::Real)
     return facelonlat(face, ξ, η, ζ)
 end
 
-"Tangential spherical cube projection from planar to native coordinates"
+#  Tangential spherical cube projection from planar to native coordinates
 function (f::deproject{<:TangentialSphericalCube})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ, θ = x isa AbstractVector ? elementwise(f, x, y) : f(x, y)
@@ -136,7 +136,7 @@ See Calabretta & Greisen 2002, section 5.6.3.
 struct QuadrilateralizedSphericalCube <: QuadCubeProjection
 end
 
-"Quadrilateralized spherical cube projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  Quadrilateralized spherical cube projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::project{<:QuadrilateralizedSphericalCube})(ϕ::Real, θ::Real)
     face, ξ, η, ζ = facecoordinates(ϕ, θ)
     φc, θc = QUADCUBE_FACE_CENTER[face + 1]
@@ -156,14 +156,14 @@ function (f::project{<:QuadrilateralizedSphericalCube})(ϕ::Real, θ::Real)
     return major ? (φc + u, θc + v) : (φc + v, θc + u)
 end
 
-"Quadrilateralized spherical cube projection from native to planar coordinates"
+#  Quadrilateralized spherical cube projection from native to planar coordinates
 function (f::project{<:QuadrilateralizedSphericalCube})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x, y = ϕ isa AbstractVector ? elementwise(f, ϕ, θ) : f(ϕ, θ)
     return (x=x, y=y)
 end
 
-"Quadrilateralized spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  Quadrilateralized spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::deproject{<:QuadrilateralizedSphericalCube})(x::Real, y::Real)
     layout = facelayout(x, y)
     layout === nothing && return (NaN, NaN)
@@ -187,7 +187,7 @@ function (f::deproject{<:QuadrilateralizedSphericalCube})(x::Real, y::Real)
     return facelonlat(face, ξ, η, ζ)
 end
 
-"Quadrilateralized spherical cube projection from planar to native coordinates"
+#  Quadrilateralized spherical cube projection from planar to native coordinates
 function (f::deproject{<:QuadrilateralizedSphericalCube})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ, θ = x isa AbstractVector ? elementwise(f, x, y) : f(x, y)
@@ -260,7 +260,7 @@ function cscreverse(X::Real, Y::Real)
     return X + X*(1 - X^2)*s
 end
 
-"COBE quadrilateralized spherical cube projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  COBE quadrilateralized spherical cube projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::project{<:COBESphericalCube})(ϕ::Real, θ::Real)
     face, ξ, η, ζ = facecoordinates(ϕ, θ)
     χ, ψ = ξ/ζ, η/ζ
@@ -268,14 +268,14 @@ function (f::project{<:COBESphericalCube})(ϕ::Real, θ::Real)
     return (φc + 45*cscforward(χ, ψ), θc + 45*cscforward(ψ, χ))
 end
 
-"COBE quadrilateralized spherical cube projection from native to planar coordinates"
+#  COBE quadrilateralized spherical cube projection from native to planar coordinates
 function (f::project{<:COBESphericalCube})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x, y = ϕ isa AbstractVector ? elementwise(f, ϕ, θ) : f(ϕ, θ)
     return (x=x, y=y)
 end
 
-"COBE quadrilateralized spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  COBE quadrilateralized spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::deproject{<:COBESphericalCube})(x::Real, y::Real)
     layout = facelayout(x, y)
     layout === nothing && return (NaN, NaN)
@@ -287,7 +287,7 @@ function (f::deproject{<:COBESphericalCube})(x::Real, y::Real)
     return facelonlat(face, ξ, η, ζ)
 end
 
-"COBE quadrilateralized spherical cube projection from planar to native coordinates"
+#  COBE quadrilateralized spherical cube projection from planar to native coordinates
 function (f::deproject{<:COBESphericalCube})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ, θ = x isa AbstractVector ? elementwise(f, x, y) : f(x, y)

@@ -84,30 +84,26 @@ inverse(f::redefine{From,To}) where {From,To} = redefine{To,From,typeof(f.rest)}
 
 outputkeys(::redefine{From,To}) where {From,To} = (spectralsymbol(To),)
 
-"Frequency to vacuum wavelength: λ = c/ν. See Greisen et al. 2006, Table 3, Eq. (10)."
+#  Frequency to vacuum wavelength: λ = c/ν. See Greisen et al. 2006, Table 3, Eq. (10).
 function (f::redefine{Frequency,VacuumWavelen})(nt::NamedTuple)
     #  ν = 0 is not a valid frequency: the wavelength is not defined (NaN)
     return (λ = nt.ν == 0 ? oftype(float(nt.ν), NaN) : SPEED_OF_LIGHT/nt.ν,)
 end
 
-"Vacuum wavelength to frequency: ν = c/λ. See Greisen et al. 2006, Table 3, Eq. (6)."
+#  Vacuum wavelength to frequency: ν = c/λ. See Greisen et al. 2006, Table 3, Eq. (6).
 function (f::redefine{VacuumWavelen,Frequency})(nt::NamedTuple)
     return (ν = nt.λ == 0 ? oftype(float(nt.λ), NaN) : SPEED_OF_LIGHT/nt.λ,)
 end
 
-"""
-Frequency to apparent radial velocity, given rest frequency `ν0` (as `f.rest`):
-v = c(ν0²-ν²)/(ν0²+ν²). See Greisen et al. 2006, Table 3, Eq. (14).
-"""
+#  Frequency to apparent radial velocity, given rest frequency `ν0` (as `f.rest`):
+#  v = c(ν0²-ν²)/(ν0²+ν²). See Greisen et al. 2006, Table 3, Eq. (14).
 function (f::redefine{Frequency,RadialVelocity})(nt::NamedTuple)
     ν0, ν = f.rest, nt.ν
     return (v = SPEED_OF_LIGHT*(ν0^2 - ν^2)/(ν0^2 + ν^2),)
 end
 
-"""
-Apparent radial velocity to frequency, given rest frequency `ν0`:
-ν = ν0(c-v)/√(c²-v²). See Greisen et al. 2006, Table 3, Eq. (8).
-"""
+#  Apparent radial velocity to frequency, given rest frequency `ν0`:
+#  ν = ν0(c-v)/√(c²-v²). See Greisen et al. 2006, Table 3, Eq. (8).
 function (f::redefine{RadialVelocity,Frequency})(nt::NamedTuple)
     ν0, v = f.rest, nt.v
     #  v = ±c is not a valid apparent radial velocity (NaN)
@@ -115,109 +111,99 @@ function (f::redefine{RadialVelocity,Frequency})(nt::NamedTuple)
     return (ν = ν0*(SPEED_OF_LIGHT - v)/sqrt(SPEED_OF_LIGHT^2 - v^2),)
 end
 
-"""
-Vacuum wavelength to apparent radial velocity, given rest wavelength `λ0`:
-v = c(λ²-λ0²)/(λ²+λ0²). See Greisen et al. 2006, Table 3, Eq. (16).
-"""
+#  Vacuum wavelength to apparent radial velocity, given rest wavelength `λ0`:
+#  v = c(λ²-λ0²)/(λ²+λ0²). See Greisen et al. 2006, Table 3, Eq. (16).
 function (f::redefine{VacuumWavelen,RadialVelocity})(nt::NamedTuple)
     λ0, λ = f.rest, nt.λ
     return (v = SPEED_OF_LIGHT*(λ^2 - λ0^2)/(λ^2 + λ0^2),)
 end
 
-"""
-Apparent radial velocity to vacuum wavelength, given rest wavelength `λ0`:
-λ = λ0(c+v)/√(c²-v²). See Greisen et al. 2006, Table 3, Eq. (12).
-"""
+#  Apparent radial velocity to vacuum wavelength, given rest wavelength `λ0`:
+#  λ = λ0(c+v)/√(c²-v²). See Greisen et al. 2006, Table 3, Eq. (12).
 function (f::redefine{RadialVelocity,VacuumWavelen})(nt::NamedTuple)
     λ0, v = f.rest, nt.v
     abs(v) >= SPEED_OF_LIGHT && return (λ = oftype(float(v), NaN),)
     return (λ = λ0*(SPEED_OF_LIGHT + v)/sqrt(SPEED_OF_LIGHT^2 - v^2),)
 end
 
-"Vacuum wavelength to air wavelength: λₐ = λ/n(λ). See Greisen et al. 2006, Sect. 4, Eq. (67)."
+#  Vacuum wavelength to air wavelength: λₐ = λ/n(λ). See Greisen et al. 2006, Sect. 4, Eq. (67).
 (f::redefine{VacuumWavelen,AirWavelen})(nt::NamedTuple) = (λₐ = nt.λ/n_air(nt.λ),)
 
-"Air wavelength to vacuum wavelength: λ = n(λₐ)λₐ. See Greisen et al. 2006, Sect. 4, Eq. (64)."
+#  Air wavelength to vacuum wavelength: λ = n(λₐ)λₐ. See Greisen et al. 2006, Sect. 4, Eq. (64).
 (f::redefine{AirWavelen,VacuumWavelen})(nt::NamedTuple) = (λ = n_air(nt.λₐ)*nt.λₐ,)
 
-"""
-Frequency to air wavelength, chained through vacuum wavelength since the
-air-wavelength relation is defined only in terms of wavelength.
-See Greisen et al. 2006, Sect. 4.
-"""
+#  Frequency to air wavelength, chained through vacuum wavelength since the
+#  air-wavelength relation is defined only in terms of wavelength.
+#  See Greisen et al. 2006, Sect. 4.
 (f::redefine{Frequency,AirWavelen})(nt::NamedTuple) =
     (redefine(VacuumWavelen, AirWavelen) ∘ redefine(Frequency, VacuumWavelen))(nt)
 
-"Air wavelength to frequency, chained through vacuum wavelength."
+#  Air wavelength to frequency, chained through vacuum wavelength.
 (f::redefine{AirWavelen,Frequency})(nt::NamedTuple) =
     (redefine(VacuumWavelen, Frequency) ∘ redefine(AirWavelen, VacuumWavelen))(nt)
 
-"""
-Apparent radial velocity to air wavelength, given rest wavelength `λ0`,
-chained through vacuum wavelength.
-"""
+#  Apparent radial velocity to air wavelength, given rest wavelength `λ0`,
+#  chained through vacuum wavelength.
 (f::redefine{RadialVelocity,AirWavelen})(nt::NamedTuple) =
     (redefine(VacuumWavelen, AirWavelen) ∘ redefine(RadialVelocity, VacuumWavelen, f.rest))(nt)
 
-"""
-Air wavelength to apparent radial velocity, given rest wavelength `λ0`,
-chained through vacuum wavelength.
-"""
+#  Air wavelength to apparent radial velocity, given rest wavelength `λ0`,
+#  chained through vacuum wavelength.
 (f::redefine{AirWavelen,RadialVelocity})(nt::NamedTuple) =
     (redefine(VacuumWavelen, RadialVelocity, f.rest) ∘ redefine(AirWavelen, VacuumWavelen))(nt)
 
-"Radio velocity to frequency, given rest frequency `ν0`: ν = ν0(1-V/c). See Greisen et al. 2006, Table 4, Eq. (18)."
+#  Radio velocity to frequency, given rest frequency `ν0`: ν = ν0(1-V/c). See Greisen et al. 2006, Table 4, Eq. (18).
 function (f::redefine{RadioVelocity,Frequency})(nt::NamedTuple)
     ν0, V = f.rest, nt.V
     return (ν = ν0*(1 - V/SPEED_OF_LIGHT),)
 end
 
-"Frequency to radio velocity, given rest frequency `ν0`: V = c(ν0-ν)/ν0. See Greisen et al. 2006, Table 4, Eq. (20)."
+#  Frequency to radio velocity, given rest frequency `ν0`: V = c(ν0-ν)/ν0. See Greisen et al. 2006, Table 4, Eq. (20).
 function (f::redefine{Frequency,RadioVelocity})(nt::NamedTuple)
     ν0, ν = f.rest, nt.ν
     return (V = SPEED_OF_LIGHT*(ν0 - ν)/ν0,)
 end
 
-"Energy to frequency: ν = E/h. See Greisen et al. 2006, Table 4, Eq. (22)."
+#  Energy to frequency: ν = E/h. See Greisen et al. 2006, Table 4, Eq. (22).
 (f::redefine{Energy,Frequency})(nt::NamedTuple) = (ν = nt.E/PLANCK_CONSTANT,)
 
-"Frequency to energy: E = hν. See Greisen et al. 2006, Table 4, Eq. (24)."
+#  Frequency to energy: E = hν. See Greisen et al. 2006, Table 4, Eq. (24).
 (f::redefine{Frequency,Energy})(nt::NamedTuple) = (E = PLANCK_CONSTANT*nt.ν,)
 
-"Wavenumber to frequency: ν = cκ. See Greisen et al. 2006, Table 4, Eq. (26)."
+#  Wavenumber to frequency: ν = cκ. See Greisen et al. 2006, Table 4, Eq. (26).
 (f::redefine{Wavenumber,Frequency})(nt::NamedTuple) = (ν = SPEED_OF_LIGHT*nt.κ,)
 
-"Frequency to wavenumber: κ = ν/c. See Greisen et al. 2006, Table 4, Eq. (28)."
+#  Frequency to wavenumber: κ = ν/c. See Greisen et al. 2006, Table 4, Eq. (28).
 (f::redefine{Frequency,Wavenumber})(nt::NamedTuple) = (κ = nt.ν/SPEED_OF_LIGHT,)
 
-"Optical velocity to vacuum wavelength, given rest wavelength `λ0`: λ = λ0(1+Z/c). See Greisen et al. 2006, Table 4, Eq. (30)."
+#  Optical velocity to vacuum wavelength, given rest wavelength `λ0`: λ = λ0(1+Z/c). See Greisen et al. 2006, Table 4, Eq. (30).
 function (f::redefine{OpticalVelocity,VacuumWavelen})(nt::NamedTuple)
     λ0, Z = f.rest, nt.Z
     return (λ = λ0*(1 + Z/SPEED_OF_LIGHT),)
 end
 
-"Vacuum wavelength to optical velocity, given rest wavelength `λ0`: Z = c(λ-λ0)/λ0. See Greisen et al. 2006, Table 4, Eq. (32)."
+#  Vacuum wavelength to optical velocity, given rest wavelength `λ0`: Z = c(λ-λ0)/λ0. See Greisen et al. 2006, Table 4, Eq. (32).
 function (f::redefine{VacuumWavelen,OpticalVelocity})(nt::NamedTuple)
     λ0, λ = f.rest, nt.λ
     return (Z = SPEED_OF_LIGHT*(λ - λ0)/λ0,)
 end
 
-"Redshift to vacuum wavelength, given rest wavelength `λ0`: λ = λ0(1+z). See Greisen et al. 2006, Table 4, Eq. (34)."
+#  Redshift to vacuum wavelength, given rest wavelength `λ0`: λ = λ0(1+z). See Greisen et al. 2006, Table 4, Eq. (34).
 function (f::redefine{Redshift,VacuumWavelen})(nt::NamedTuple)
     λ0, z = f.rest, nt.z
     return (λ = λ0*(1 + z),)
 end
 
-"Vacuum wavelength to redshift, given rest wavelength `λ0`: z = (λ-λ0)/λ0. See Greisen et al. 2006, Table 4, Eq. (36)."
+#  Vacuum wavelength to redshift, given rest wavelength `λ0`: z = (λ-λ0)/λ0. See Greisen et al. 2006, Table 4, Eq. (36).
 function (f::redefine{VacuumWavelen,Redshift})(nt::NamedTuple)
     λ0, λ = f.rest, nt.λ
     return (z = (λ - λ0)/λ0,)
 end
 
-"Beta factor to apparent radial velocity: v = cβ. See Greisen et al. 2006, Table 4, Eq. (38)."
+#  Beta factor to apparent radial velocity: v = cβ. See Greisen et al. 2006, Table 4, Eq. (38).
 (f::redefine{Beta,RadialVelocity})(nt::NamedTuple) = (v = SPEED_OF_LIGHT*nt.β,)
 
-"Apparent radial velocity to beta factor: β = v/c. See Greisen et al. 2006, Table 4, Eq. (40)."
+#  Apparent radial velocity to beta factor: β = v/c. See Greisen et al. 2006, Table 4, Eq. (40).
 (f::redefine{RadialVelocity,Beta})(nt::NamedTuple) = (β = nt.v/SPEED_OF_LIGHT,)
 
 """

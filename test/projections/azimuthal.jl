@@ -54,6 +54,7 @@ end
 
     # all-zero coefficients are rejected
     @test_throws ErrorException ZenithalPolynomial((0.0, 0.0, 0.0))
+    @test_throws ErrorException ZenithalPolynomial(())
     # a nonpositive p1 is fine with no higher-degree term present (no point
     # of inflection to worry about)...
     @test ZenithalPolynomial((0.0, -1.0, 0.0, 0.0)) isa ZenithalPolynomial
