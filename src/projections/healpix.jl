@@ -59,7 +59,7 @@ function hpxcheckerboard(Δ::Real, v::Real, H::Real, K::Real, southern::Bool)
     return isodd(h) ? Δ - 180/H : Δ + 180/H
 end
 
-"HEALPix projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  HEALPix projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::project{<:HPX})(ϕ::Real, θ::Real)
     (isfinite(ϕ) && isfinite(θ)) || return (NaN, NaN)
     p = f.projection
@@ -76,14 +76,14 @@ function (f::project{<:HPX})(ϕ::Real, θ::Real)
     return (x, θ >= 0 ? y : -y)
 end
 
-"HEALPix projection from native to planar coordinates"
+#  HEALPix projection from native to planar coordinates
 function (f::project{<:HPX})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x, y = ϕ isa AbstractVector ? elementwise(f, ϕ, θ) : f(ϕ, θ)
     return (x=x, y=y)
 end
 
-"HEALPix projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  HEALPix projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::deproject{<:HPX})(x::Real, y::Real)
     p = f.projection
     H, K = p.H, p.K
@@ -114,7 +114,7 @@ function (f::deproject{<:HPX})(x::Real, y::Real)
     return (ϕ, θ)
 end
 
-"HEALPix projection from planar to native coordinates"
+#  HEALPix projection from planar to native coordinates
 function (f::deproject{<:HPX})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ, θ = x isa AbstractVector ? elementwise(f, x, y) : f(x, y)
@@ -140,7 +140,7 @@ See Calabretta & Lowe 2013 (WCS Paper VI).
 struct XPH <: HEALPixProjection
 end
 
-"HEALPix butterfly projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  HEALPix butterfly projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::project{<:XPH})(ϕ::Real, θ::Real)
     (isfinite(ϕ) && isfinite(θ)) || return (NaN, NaN)
     χ = mod(ϕ + 180, 360) - 180   # wrap to [-180,180)
@@ -178,14 +178,14 @@ function (f::project{<:XPH})(ϕ::Real, θ::Real)
     end
 end
 
-"HEALPix butterfly projection from native to planar coordinates"
+#  HEALPix butterfly projection from native to planar coordinates
 function (f::project{<:XPH})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x, y = ϕ isa AbstractVector ? elementwise(f, ϕ, θ) : f(ϕ, θ)
     return (x=x, y=y)
 end
 
-"HEALPix butterfly projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  HEALPix butterfly projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::deproject{<:XPH})(x::Real, y::Real)
     xr, yr = x/sqrt(2), y/sqrt(2)
 
@@ -225,7 +225,7 @@ function (f::deproject{<:XPH})(x::Real, y::Real)
     return (ϕ, θ)
 end
 
-"HEALPix butterfly projection from planar to native coordinates"
+#  HEALPix butterfly projection from planar to native coordinates
 function (f::deproject{<:XPH})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ, θ = x isa AbstractVector ? elementwise(f, x, y) : f(x, y)

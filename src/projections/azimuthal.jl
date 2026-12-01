@@ -24,17 +24,14 @@ end
 Azimuthal(μ::T, γ::T) where T<:Real = Azimuthal{T}(μ, γ)
 Azimuthal(μ::Real, γ::Real) = Azimuthal(promote(μ, γ)...)
 
-"""
-Azimuthal (zenithal) projection from native to planar coordinates.
-
-For |μ|>1, native latitudes below θx = asin(-1/μ) lie in the region where
-the sphere folds onto itself in superposition (both segments still map to
-finite, positive-radius points, but the mapping is no longer one-to-one)
-and are rejected; separately, any native coordinates for which the
-denominator of R(θ,ϕ) is non-positive (the point of perspective cannot see
-that part of the sphere) are rejected regardless of μ. See Calabretta &
-Greisen 2002, section 5.1.1, Eq. (16)-(19).
-"""
+#  Azimuthal (zenithal) projection from native to planar coordinates.
+#  For |μ|>1, native latitudes below θx = asin(-1/μ) lie in the region where
+#  the sphere folds onto itself in superposition (both segments still map to
+#  finite, positive-radius points, but the mapping is no longer one-to-one)
+#  and are rejected; separately, any native coordinates for which the
+#  denominator of R(θ,ϕ) is non-positive (the point of perspective cannot see
+#  that part of the sphere) are rejected regardless of μ. See Calabretta &
+#  Greisen 2002, section 5.1.1, Eq. (16)-(19).
 function (f::project{<:Azimuthal})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
@@ -83,7 +80,7 @@ function newton_deproject(fwd, x::Real, y::Real, ϕ0::Real, θ0::Real;
     return oftype(float(x), NaN), oftype(float(x), NaN)
 end
 
-"Azimuthal (zenithal) projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+#  Azimuthal (zenithal) projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)
 function (f::deproject{<:Azimuthal})(x::Real, y::Real)
     x, y = x/rad2deg(1), y/rad2deg(1)
     p = f.projection
@@ -100,7 +97,7 @@ function (f::deproject{<:Azimuthal})(x::Real, y::Real)
     return newton_deproject(fwd, x, y, ϕ0, θ0)
 end
 
-"Azimuthal (zenithal) projection from planar to native coordinates"
+#  Azimuthal (zenithal) projection from planar to native coordinates
 function (f::deproject{<:Azimuthal})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ, θ = x isa AbstractVector ? elementwise(f, x, y) : f(x, y)
@@ -125,7 +122,7 @@ struct AzimuthalSlant{T<:Real} <: AzimuthalProjection
 end
 AzimuthalSlant(μ::Real, ϕc::Real, θc::Real) = AzimuthalSlant(promote(μ, ϕc, θc)...)
 
-"Slant zenithal perspective projection from native to planar coordinates"
+#  Slant zenithal perspective projection from native to planar coordinates
 function (f::project{<:AzimuthalSlant})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
@@ -141,7 +138,7 @@ function (f::project{<:AzimuthalSlant})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Slant zenithal perspective projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator): Eqs. (38)-(44) of Calabretta & Greisen 2002"
+#  Slant zenithal perspective projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator): Eqs. (38)-(44) of Calabretta & Greisen 2002
 function (f::deproject{<:AzimuthalSlant})(x::Real, y::Real)
     X, Y = x/rad2deg(1), y/rad2deg(1)
     p = f.projection
@@ -162,7 +159,7 @@ function (f::deproject{<:AzimuthalSlant})(x::Real, y::Real)
     return (atand(X - X0*(1 - sinθ), -(Y - Y0*(1 - sinθ))), asind(sinθ))
 end
 
-"Slant zenithal perspective projection from planar to native coordinates"
+#  Slant zenithal perspective projection from planar to native coordinates
 function (f::deproject{<:AzimuthalSlant})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ, θ = x isa AbstractVector ? elementwise(f, x, y) : f(x, y)
@@ -184,7 +181,7 @@ pair isn't implemented separately in this package for that reason.
 struct Gnomonic <: AzimuthalProjection
 end
 
-"Gnomonic projection from native to planar coordinates"
+#  Gnomonic projection from native to planar coordinates
 function (f::project{<:Gnomonic})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     #  the points of the hemisphere that is not visible from the center of the sphere have no place in the plane (WCSLIB has them invalid)
@@ -194,7 +191,7 @@ function (f::project{<:Gnomonic})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Gnomonic projection from planar to native coordinates"
+#  Gnomonic projection from planar to native coordinates
 function (f::deproject{<:Gnomonic})(world::NamedTuple)
     x, y = world.x, world.y
     R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
@@ -212,7 +209,7 @@ See Calabretta & Greisen 2002, section 5.1.4.
 struct Stereographic <: AzimuthalProjection
 end
 
-"Stereographic projection from native to planar coordinates"
+#  Stereographic projection from native to planar coordinates
 function (f::project{<:Stereographic})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     R  = rad2deg(1).*2 .*cosd.(θ)./(1 .+ sind.(θ))
@@ -221,7 +218,7 @@ function (f::project{<:Stereographic})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Stereographic projection from planar to native coordinates"
+#  Stereographic projection from planar to native coordinates
 function (f::deproject{<:Stereographic})(world::NamedTuple)
     x, y = world.x, world.y
     R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
@@ -246,7 +243,7 @@ struct SlantOrthographic{T<:Real} <: AzimuthalProjection
 end
 SlantOrthographic(ξ::Real, η::Real) = SlantOrthographic(promote(ξ, η)...)
 
-"Slant orthographic projection from native to planar coordinates"
+#  Slant orthographic projection from native to planar coordinates
 function (f::project{<:SlantOrthographic})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
@@ -257,7 +254,7 @@ function (f::project{<:SlantOrthographic})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Slant orthographic projection from planar to native coordinates"
+#  Slant orthographic projection from planar to native coordinates
 function (f::deproject{<:SlantOrthographic})(world::NamedTuple)
     p = f.projection
     x, y = world.x./rad2deg(1), world.y./rad2deg(1)
@@ -289,7 +286,7 @@ See Calabretta & Greisen 2002, section 5.1.6.
 struct ZenithalEquidistant <: AzimuthalProjection
 end
 
-"Zenithal equidistant projection from native to planar coordinates"
+#  Zenithal equidistant projection from native to planar coordinates
 function (f::project{<:ZenithalEquidistant})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     R  = 90 .- θ
@@ -298,7 +295,7 @@ function (f::project{<:ZenithalEquidistant})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Zenithal equidistant projection from planar to native coordinates"
+#  Zenithal equidistant projection from planar to native coordinates
 function (f::deproject{<:ZenithalEquidistant})(world::NamedTuple)
     x, y = world.x, world.y
     R  = sqrt.(x.*x .+ y.*y)
@@ -325,10 +322,11 @@ struct ZenithalPolynomial{N,T<:Real} <: AzimuthalProjection
         return new{N,T}(p)
     end
 end
-ZenithalPolynomial(p::NTuple{N,T}) where {N,T<:Real} = ZenithalPolynomial{N,T}(p)
+ZenithalPolynomial(p::Tuple{T,Vararg{T}}) where {T<:Real} = ZenithalPolynomial{length(p),T}(p)
+ZenithalPolynomial(::Tuple{}) = error("ZenithalPolynomial: coefficients cannot all be zero")
 ZenithalPolynomial(p::Tuple) = ZenithalPolynomial(promote(p...))
 
-"Zenithal polynomial projection from native to planar coordinates"
+#  Zenithal polynomial projection from native to planar coordinates
 function (f::project{<:ZenithalPolynomial})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
@@ -339,7 +337,7 @@ function (f::project{<:ZenithalPolynomial})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Zenithal polynomial projection from planar to native coordinates"
+#  Zenithal polynomial projection from planar to native coordinates
 function (f::deproject{<:ZenithalPolynomial})(world::NamedTuple)
     p = f.projection
     x, y = world.x, world.y
@@ -370,7 +368,7 @@ See Calabretta & Greisen 2002, section 5.1.8.
 struct ZenithalEqualArea <: AzimuthalProjection
 end
 
-"Zenithal equal-area projection from native to planar coordinates"
+#  Zenithal equal-area projection from native to planar coordinates
 function (f::project{<:ZenithalEqualArea})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     R  = rad2deg(1).*2 .*sind.((90 .- θ)./2)
@@ -379,7 +377,7 @@ function (f::project{<:ZenithalEqualArea})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Zenithal equal-area projection from planar to native coordinates"
+#  Zenithal equal-area projection from planar to native coordinates
 function (f::deproject{<:ZenithalEqualArea})(world::NamedTuple)
     x, y = world.x, world.y
     R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
@@ -410,7 +408,7 @@ function airyR(θ::Real, θb::Real)
     return -2*(term1 + term2)
 end
 
-"Airy projection from native to planar coordinates"
+#  Airy projection from native to planar coordinates
 function (f::project{<:Airy})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
@@ -420,7 +418,7 @@ function (f::project{<:Airy})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Airy projection from planar to native coordinates"
+#  Airy projection from planar to native coordinates
 function (f::deproject{<:Airy})(world::NamedTuple)
     p = f.projection
     x, y = world.x, world.y

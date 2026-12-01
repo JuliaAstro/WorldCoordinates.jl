@@ -21,7 +21,7 @@ colatitude(p::ConicProjection, Rθ::Real) = error("colatitude not implemented fo
 "y-offset applied so that the reference point (native longitude 0, latitude θa) maps to the origin"
 Y0(p::ConicProjection) = radius(p, p.θa)
 
-"Conic projection from native to planar coordinates"
+#  Conic projection from native to planar coordinates
 function (f::project{<:ConicProjection})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
@@ -32,7 +32,7 @@ function (f::project{<:ConicProjection})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Conic projection from planar to native coordinates"
+#  Conic projection from planar to native coordinates
 function (f::deproject{<:ConicProjection})(world::NamedTuple)
     p = f.projection
     x, y = world.x, world.y

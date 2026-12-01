@@ -1,3 +1,7 @@
+"""
+The supertype of the projections of the sphere onto a plane (and its inverse), by their parameters: `project(p)` maps the native coordinates `(ϕ=.., θ=..)` to the planar
+coordinates `(x=.., y=..)` in degrees, and `deproject(p)` is its inverse. A point that the projection does not define is `NaN`. See Calabretta & Greisen 2002.
+"""
 abstract type AbstractProjection end
 
 const PROJECTION = Dict()

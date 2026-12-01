@@ -21,7 +21,7 @@ struct BonneEqualArea{T<:Real} <: PseudoconicProjection
     θ1::T
 end
 
-"Bonne's equal-area projection from native to planar coordinates"
+#  Bonne's equal-area projection from native to planar coordinates
 function (f::project{<:BonneEqualArea})(native::NamedTuple)
     p = f.projection
     p.θ1 == 0 && return project(SansonFlamsteed())(native)
@@ -36,7 +36,7 @@ function (f::project{<:BonneEqualArea})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Bonne's equal-area projection from planar to native coordinates"
+#  Bonne's equal-area projection from planar to native coordinates
 function (f::deproject{<:BonneEqualArea})(world::NamedTuple)
     p = f.projection
     p.θ1 == 0 && return deproject(SansonFlamsteed())(world)
@@ -64,7 +64,7 @@ See Calabretta & Greisen 2002, section 5.5.2.
 struct Polyconic <: PseudoconicProjection
 end
 
-"Polyconic projection from native to planar coordinates"
+#  Polyconic projection from native to planar coordinates
 function (f::project{<:Polyconic})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     Rθ    = rad2deg(1).*cotd.(θ)
@@ -75,15 +75,13 @@ function (f::project{<:Polyconic})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"""
-Solve x² - 2R0·cotd(θ)·(y-θ) + (y-θ)² = 0 for θ, the transcendental equation
-relating a Polyconic projection's planar coordinates back to native latitude
-(the equation has no closed-form solution in θ), for a single point. Squaring
-during its derivation from the forward formulæ introduces an extraneous root
-outside [-90°,90°], so this brackets the search to the (native-latitude-sign)
-half of that range and bisects rather than using Newton's method, which can
-converge to the spurious root instead.
-"""
+#  Solve x² - 2R0·cotd(θ)·(y-θ) + (y-θ)² = 0 for θ, the transcendental equation
+#  relating a Polyconic projection's planar coordinates back to native latitude
+#  (the equation has no closed-form solution in θ), for a single point. Squaring
+#  during its derivation from the forward formulæ introduces an extraneous root
+#  outside [-90°,90°], so this brackets the search to the (native-latitude-sign)
+#  half of that range and bisects rather than using Newton's method, which can
+#  converge to the spurious root instead.
 function (f::deproject{<:Polyconic})(x::Real, y::Real; maxiter::Int=60)
     y == 0 && return (x, zero(y))
 
@@ -118,7 +116,7 @@ function (f::deproject{<:Polyconic})(x::Real, y::Real; maxiter::Int=60)
     return (ϕ, θ)
 end
 
-"Polyconic projection from planar to native coordinates"
+#  Polyconic projection from planar to native coordinates
 function (f::deproject{<:Polyconic})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ, θ = x isa AbstractVector ? elementwise(f, x, y) : f(x, y)

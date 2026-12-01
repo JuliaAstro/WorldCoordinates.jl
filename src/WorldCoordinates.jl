@@ -1,3 +1,8 @@
+"""
+WorldCoordinates: the transformations of the world-coordinate systems of the pixels of an image, which know nothing of the file formats: the affine and the spherical transforms, the
+projections of the sphere (Calabretta & Greisen 2002), the spectral conversions (Greisen et al. 2006), the lookup tables, the distortions (Calabretta et al. 2004), and the grisms.
+The points that a transformation does not define are `NaN`.
+"""
 module WorldCoordinates
 
 using StaticArrays

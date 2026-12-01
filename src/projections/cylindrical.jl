@@ -30,7 +30,7 @@ end
 CylindricalPerspective(μ::T, λ::T) where T<:Real = CylindricalPerspective{T}(μ, λ)
 CylindricalPerspective(μ::Real, λ::Real) = CylindricalPerspective(promote(μ, λ)...)
 
-"Cylindrical perspective projection from native to planar coordinates"
+#  Cylindrical perspective projection from native to planar coordinates
 function (f::project{<:CylindricalPerspective})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
@@ -39,7 +39,7 @@ function (f::project{<:CylindricalPerspective})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Cylindrical perspective projection from planar to native coordinates"
+#  Cylindrical perspective projection from planar to native coordinates
 function (f::deproject{<:CylindricalPerspective})(world::NamedTuple)
     p = f.projection
     x, y = world.x, world.y
@@ -67,7 +67,7 @@ struct CylindricalEqualArea{T<:Real} <: CylindricalProjection
 end
 CylindricalEqualArea(λ::Real) = CylindricalEqualArea{typeof(λ)}(λ)
 
-"Cylindrical equal-area projection from native to planar coordinates"
+#  Cylindrical equal-area projection from native to planar coordinates
 function (f::project{<:CylindricalEqualArea})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
@@ -76,7 +76,7 @@ function (f::project{<:CylindricalEqualArea})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Cylindrical equal-area projection from planar to native coordinates"
+#  Cylindrical equal-area projection from planar to native coordinates
 function (f::deproject{<:CylindricalEqualArea})(world::NamedTuple)
     p = f.projection
     x, y = world.x, world.y
@@ -94,12 +94,12 @@ See Calabretta & Greisen 2002, section 5.2.3.
 struct PlateCarree <: CylindricalProjection
 end
 
-"Plate carrée projection from native to planar coordinates"
+#  Plate carrée projection from native to planar coordinates
 function (f::project{<:PlateCarree})(native::NamedTuple)
     return (x=native.ϕ, y=native.θ)
 end
 
-"Plate carrée projection from planar to native coordinates"
+#  Plate carrée projection from planar to native coordinates
 function (f::deproject{<:PlateCarree})(world::NamedTuple)
     return (ϕ=world.x, θ=world.y)
 end
@@ -114,7 +114,7 @@ See Calabretta & Greisen 2002, section 5.2.4.
 struct Mercator <: CylindricalProjection
 end
 
-"Mercator projection from native to planar coordinates"
+#  Mercator projection from native to planar coordinates
 function (f::project{<:Mercator})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x = ϕ
@@ -122,7 +122,7 @@ function (f::project{<:Mercator})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Mercator projection from planar to native coordinates"
+#  Mercator projection from planar to native coordinates
 function (f::deproject{<:Mercator})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ = x

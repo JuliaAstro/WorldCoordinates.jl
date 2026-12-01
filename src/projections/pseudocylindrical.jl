@@ -17,7 +17,7 @@ See Calabretta & Greisen 2002, section 5.3.1.
 struct SansonFlamsteed <: PseudocylindricalProjection
 end
 
-"Sanson-Flamsteed projection from native to planar coordinates"
+#  Sanson-Flamsteed projection from native to planar coordinates
 function (f::project{<:SansonFlamsteed})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x = ϕ.*cosd.(θ)
@@ -25,7 +25,7 @@ function (f::project{<:SansonFlamsteed})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Sanson-Flamsteed projection from planar to native coordinates"
+#  Sanson-Flamsteed projection from planar to native coordinates
 function (f::deproject{<:SansonFlamsteed})(world::NamedTuple)
     x, y = world.x, world.y
     θ = y
@@ -44,7 +44,7 @@ See Calabretta & Greisen 2002, section 5.3.2.
 struct Parabolic <: PseudocylindricalProjection
 end
 
-"Parabolic projection from native to planar coordinates"
+#  Parabolic projection from native to planar coordinates
 function (f::project{<:Parabolic})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x = ϕ.*(2 .*cosd.(2 .*θ./3) .- 1)
@@ -52,7 +52,7 @@ function (f::project{<:Parabolic})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Parabolic projection from planar to native coordinates"
+#  Parabolic projection from planar to native coordinates
 function (f::deproject{<:Parabolic})(world::NamedTuple)
     x, y = world.x, world.y
     θ = 3 .*nanasind.(y./180)
@@ -89,7 +89,7 @@ function mollweideauxiliary(θ::Real)
     return γ
 end
 
-"Mollweide projection from native to planar coordinates"
+#  Mollweide projection from native to planar coordinates
 function (f::project{<:Mollweide})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     γ = mollweideauxiliary.(θ)
@@ -98,7 +98,7 @@ function (f::project{<:Mollweide})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Mollweide projection from planar to native coordinates"
+#  Mollweide projection from planar to native coordinates
 function (f::deproject{<:Mollweide})(world::NamedTuple)
     x, y = world.x, world.y
     γ = nanasin.(y./(sqrt(2)*rad2deg(1)))
@@ -119,7 +119,7 @@ See Calabretta & Greisen 2002, section 5.3.4.
 struct HammerAitoff <: PseudocylindricalProjection
 end
 
-"Hammer-Aitoff projection from native to planar coordinates"
+#  Hammer-Aitoff projection from native to planar coordinates
 function (f::project{<:HammerAitoff})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     γ = rad2deg(1).*sqrt.(2 ./(1 .+ cosd.(θ).*cosd.(ϕ./2)))
@@ -128,7 +128,7 @@ function (f::project{<:HammerAitoff})(native::NamedTuple)
     return (x=x, y=y)
 end
 
-"Hammer-Aitoff projection from planar to native coordinates"
+#  Hammer-Aitoff projection from planar to native coordinates
 function (f::deproject{<:HammerAitoff})(world::NamedTuple)
     x, y = world.x, world.y
     R0 = rad2deg(1)

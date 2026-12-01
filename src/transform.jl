@@ -1,3 +1,6 @@
+"""
+The supertype of the transforms that have the parameters of a transformation of coordinates, e.g., [`Affine`](@ref), [`Spherical`](@ref), and [`Grism`](@ref), and are composed with `∘`.
+"""
 abstract type AbstractTransform end
 
 
