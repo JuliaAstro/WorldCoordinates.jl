@@ -181,7 +181,7 @@ coneconstant(p::ConicOrthomorphic) = p.C
 "Scale factor relating tan((90°-θ)/2) to the radius of a conformal conic projection"
 scale(p::ConicOrthomorphic) = p.S
 
-radius(p::ConicOrthomorphic, θ::Real) = scale(p)*ψvar(θ)^coneconstant(p)
+radius(p::ConicOrthomorphic, θ::Real) = abs(θ) <= 90 ? scale(p)*ψvar(θ)^coneconstant(p) : oftype(float(θ), NaN)
 
 function colatitude(p::ConicOrthomorphic, Rθ::Real)
     return 90 - 2*atand((Rθ/scale(p))^(1/coneconstant(p)))

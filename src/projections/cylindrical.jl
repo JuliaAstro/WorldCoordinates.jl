@@ -118,7 +118,7 @@ end
 function (f::project{<:Mercator})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x = ϕ
-    y = rad2deg(1).*log.(tand.(45 .+ θ./2))
+    y = ifelse.(abs.(θ) .<= 90, rad2deg(1).*log.(max.(tand.(45 .+ θ./2), 0)), NaN)
     return (x=x, y=y)
 end
 

@@ -107,9 +107,10 @@ end
 end
 
 @testset "newton_deproject convergence" begin
-    # a target the forward map can never reach must fail to converge
-    # rather than silently returning a bogus (ϕ,θ)
-    @test_throws ErrorException WorldCoordinates.newton_deproject((ϕ, θ) -> (0.0, 0.0), 1.0, 1.0, 0.0, 0.0)
+    # a target the forward map can never reach does not converge, which is
+    # invalid (NaN) rather than a bogus (ϕ,θ), and so is a point that is not a number
+    @test all(isnan, WorldCoordinates.newton_deproject((ϕ, θ) -> (0.0, 0.0), 1.0, 1.0, 0.0, 0.0))
+    @test all(isnan, WorldCoordinates.newton_deproject((ϕ, θ) -> (ϕ, θ), NaN, 1.0, 0.0, 0.0))
 end
 
 @testset "AzimuthalSlant" begin
