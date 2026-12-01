@@ -88,7 +88,7 @@ outputkeys(::Any) = nothing
 outputkeys(::typeof(identity)) = :passthrough
 
 """
-Resolves a [`ComposedFunction`](@extref Base)'s output keys by recursing
+Resolves a `ComposedFunction` of `Base`'s output keys by recursing
 through pass-through outer layers: a fixed-key layer's output never depends
 on its input, so it's always correct to stop as soon as one is found; a
 pass-through layer never determines the real answer on its own, so it's

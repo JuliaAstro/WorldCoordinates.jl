@@ -1,0 +1,9 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+WorldCoordinates = "05d5a1b5-5c81-4474-ad68-7dcfd5a7f453"
+
+[sources]
+WorldCoordinates = {path = ".."}
+
+[compat]
+Documenter = "1"
