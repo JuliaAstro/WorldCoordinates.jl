@@ -94,16 +94,16 @@ end
     @test_throws ErrorException Azimuthal(0.0, 90.0)
 
     # native coordinates outside the region visible from the point of
-    # perspective are rejected rather than silently mismapped
-    @test_throws ErrorException project(Azimuthal(-0.5, 10.0))((ϕ=170.0, θ=1.0))
+    # perspective are NaN (invalid, as in WCSLIB) rather than silently mismapped
+    @test all(isnan, project(Azimuthal(-0.5, 10.0))((ϕ=170.0, θ=1.0)))
 
     # |μ|>1: native latitudes below θx = asin(-1/μ) are in the region of
-    # overlap and rejected; just above θx succeeds
+    # overlap and NaN; just above θx succeeds
     p = Azimuthal(2.0, 0.0)
     θx = asind(-1/2)
     @test θx ≈ -30.0 atol=1e-12
-    @test_throws ErrorException project(p)((ϕ=0.0, θ=θx - 1.0))
-    @test project(p)((ϕ=0.0, θ=θx + 1.0)) isa NamedTuple
+    @test all(isnan, project(p)((ϕ=0.0, θ=θx - 1.0)))
+    @test all(isfinite, project(p)((ϕ=0.0, θ=θx + 1.0)))
 end
 
 @testset "newton_deproject convergence" begin

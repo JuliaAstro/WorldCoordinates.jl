@@ -270,7 +270,9 @@ function (f::rotate_inv)(world::NamedTuple)
     lp = R[1,1].*l .+ R[2,1].*m .+ R[3,1].*n
     mp = R[1,2].*l .+ R[2,2].*m .+ R[3,2].*n
     np = R[1,3].*l .+ R[2,3].*m .+ R[3,3].*n
-    return (α=atand.(mp, lp), δ=asind.(clamp.(np, -1, 1)))
+    #  a native latitude that is not on the sphere, or a native longitude that is not in (-180°, 180°], is not a point of the sky (WCSLIB has them invalid)
+    valid = (abs.(θ) .<= 90 + 1e-9) .& (abs.(ϕ) .<= 180 + 1e-9)
+    return (α=ifelse.(valid, atand.(mp, lp), NaN), δ=ifelse.(valid, asind.(clamp.(np, -1, 1)), NaN))
 end
 
 inverse(f::rotate) = rotate_inv(f.transform)

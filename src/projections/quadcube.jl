@@ -9,7 +9,7 @@ face 1.
 abstract type QuadCubeProjection <: AbstractProjection end
 
 "Native longitude and latitude of the center of each face, indexed 1 through 6 for faces 0 through 5"
-const QUADCUBE_FACE_CENTER = ((0.0, 90.0), (0.0, 0.0), (90.0, 0.0), (180.0, 0.0), (-90.0, 0.0), (0.0, -90.0))
+const QUADCUBE_FACE_CENTER = ((0.0, 90.0), (0.0, 0.0), (90.0, 0.0), (180.0, 0.0), (270.0, 0.0), (0.0, -90.0))
 
 "Permutation (with sign flips) of direction cosines (l,m,n) into face-local (ξ,η,ζ), by face number"
 function quadcubetoface(face::Integer, l::Real, m::Real, n::Real)
@@ -48,31 +48,36 @@ end
 "Native longitude and latitude corresponding to face-local direction cosines (ξ,η,ζ) on the given face"
 function facelonlat(face::Integer, ξ::Real, η::Real, ζ::Real)
     l, m, n = quadcubefromface(face, ξ, η, ζ)
-    return (atand(m, l), asind(clamp(n, -1, 1)))
+    return (atand(m, l), nanasind(clamp(n, -1, 1)))
 end
 
 """
-Face number and (x,y)-offset of its center, for the face whose 90°-square
-region in the plane of projection contains the point (x,y). Assumes the
-single (non-repeated) face layout with face 1 centered at the origin, face 0
-directly above it, face 5 directly below, and faces 2, 3, 4 to the right,
-further right, and to the left respectively.
+Face number, the (x,y) of its center, and the x of the point in the layout of the faces that is canonical, for the point (x,y) of the plane of projection, or `nothing` if the point is not
+in the layout, as WCSLIB has it. The layout is a cross: the four faces 1, 2, 3, and 4 are in the row of |y| ≤ 45°, with the centers 0°, 90°, 180°, and 270° (the row is periodic with
+360°, so the x of -315° to -45° is that of 45° to 315°), and the faces 0 and 5 are above and below the face 1, in the column of |x| ≤ 45°, to |y| of 135°. See Calabretta & Greisen 2002,
+section 5.6.
 """
 function facelayout(x::Real, y::Real)
-    if y > 45
-        return (0, QUADCUBE_FACE_CENTER[1]...)
-    elseif y < -45
-        return (5, QUADCUBE_FACE_CENTER[6]...)
-    elseif x < -135
-        return (3, (-180.0, 0.0))
-    elseif x < -45
-        return (4, QUADCUBE_FACE_CENTER[5]...)
-    elseif x < 45
-        return (1, QUADCUBE_FACE_CENTER[2]...)
-    elseif x < 135
-        return (2, QUADCUBE_FACE_CENTER[3]...)
+    xf, yf = x/45, y/45
+    if abs(xf) <= 1
+        abs(yf) <= 3 || return nothing
     else
-        return (3, QUADCUBE_FACE_CENTER[4]...)
+        abs(xf) <= 7 && abs(yf) <= 1 || return nothing
+    end
+    xf < -1 && (xf += 8)
+    xc = 45*xf
+    if y > 45
+        return (0, QUADCUBE_FACE_CENTER[1]..., xc)
+    elseif y < -45
+        return (5, QUADCUBE_FACE_CENTER[6]..., xc)
+    elseif xc < 45
+        return (1, QUADCUBE_FACE_CENTER[2]..., xc)
+    elseif xc < 135
+        return (2, QUADCUBE_FACE_CENTER[3]..., xc)
+    elseif xc < 225
+        return (3, QUADCUBE_FACE_CENTER[4]..., xc)
+    else
+        return (4, QUADCUBE_FACE_CENTER[5]..., xc)
     end
 end
 
@@ -104,7 +109,9 @@ end
 
 "Tangential spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
 function (f::deproject{<:TangentialSphericalCube})(x::Real, y::Real)
-    face, φc, θc = facelayout(x, y)
+    layout = facelayout(x, y)
+    layout === nothing && return (NaN, NaN)
+    face, φc, θc, x = layout
     χ, ψ = (x - φc)/45, (y - θc)/45
     ζ = 1/sqrt(1 + χ^2 + ψ^2)
     ξ, η = χ*ζ, ψ*ζ
@@ -144,7 +151,7 @@ function (f::project{<:QuadrilateralizedSphericalCube})(ϕ::Real, θ::Real)
     S = (ξ > absη) || (η >= absξ) ? 1.0 : -1.0
 
     u = 45*S*sqrt((1 - ζ)/(1 - 1/sqrt(2 + ω^2)))
-    v = ω == 0 ? zero(ω) : (u/15)*(atand(ω) - asind(ω/sqrt(2*(1 + ω^2))))
+    v = ω == 0 ? zero(ω) : (u/15)*(atand(ω) - nanasind(ω/sqrt(2*(1 + ω^2))))
 
     return major ? (φc + u, θc + v) : (φc + v, θc + u)
 end
@@ -158,7 +165,9 @@ end
 
 "Quadrilateralized spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
 function (f::deproject{<:QuadrilateralizedSphericalCube})(x::Real, y::Real)
-    face, φc, θc = facelayout(x, y)
+    layout = facelayout(x, y)
+    layout === nothing && return (NaN, NaN)
+    face, φc, θc, x = layout
     du, dv = x - φc, y - θc
 
     if du == 0 && dv == 0
@@ -268,7 +277,9 @@ end
 
 "COBE quadrilateralized spherical cube projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
 function (f::deproject{<:COBESphericalCube})(x::Real, y::Real)
-    face, φc, θc = facelayout(x, y)
+    layout = facelayout(x, y)
+    layout === nothing && return (NaN, NaN)
+    face, φc, θc, x = layout
     X, Y = (x - φc)/45, (y - θc)/45
     χ, ψ = cscreverse(X, Y), cscreverse(Y, X)
     ζ = 1/sqrt(1 + χ^2 + ψ^2)

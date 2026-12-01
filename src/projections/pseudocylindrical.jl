@@ -48,17 +48,17 @@ end
 function (f::project{<:Parabolic})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
     x = ϕ.*(2 .*cosd.(2 .*θ./3) .- 1)
-    y = rad2deg(1).*sind.(θ./3)
+    y = 180 .*sind.(θ./3)
     return (x=x, y=y)
 end
 
 "Parabolic projection from planar to native coordinates"
 function (f::deproject{<:Parabolic})(world::NamedTuple)
     x, y = world.x, world.y
-    θ = 3 .*asind.(clamp.(y./rad2deg(1), -1, 1))
+    θ = 3 .*nanasind.(y./180)
     # 2cos(2θ/3)-1 = 1-4sin²(θ/3) = 1-4(y/R0)², which vanishes only at the poles,
     # where x also vanishes, so 0/0 is resolved to ϕ=0 by convention
-    d = 1 .- 4 .*(y./rad2deg(1)).^2
+    d = 1 .- 4 .*(y./180).^2
     ϕ = ifelse.(d .== 0, zero.(x), x./ifelse.(d .== 0, one.(d), d))
     return (ϕ=ϕ, θ=θ)
 end
@@ -101,8 +101,8 @@ end
 "Mollweide projection from planar to native coordinates"
 function (f::deproject{<:Mollweide})(world::NamedTuple)
     x, y = world.x, world.y
-    γ = asin.(clamp.(y./(sqrt(2)*rad2deg(1)), -1, 1))
-    θ = asind.(clamp.((2 .*γ .+ sin.(2 .*γ))./π, -1, 1))
+    γ = nanasin.(y./(sqrt(2)*rad2deg(1)))
+    θ = nanasind.(clamp.((2 .*γ .+ sin.(2 .*γ))./π, -1, 1))
     c = cos.(γ)
     ϕ = ifelse.(c .== 0, zero.(x), π.*x./ifelse.(c .== 0, one.(c), 2*sqrt(2).*c))
     return (ϕ=ϕ, θ=θ)
@@ -132,8 +132,10 @@ end
 function (f::deproject{<:HammerAitoff})(world::NamedTuple)
     x, y = world.x, world.y
     R0 = rad2deg(1)
-    Z  = sqrt.(1 .- (x./(4*R0)).^2 .- (y./(2*R0)).^2)
+    Z² = 1 .- (x./(4*R0)).^2 .- (y./(2*R0)).^2
+    #  the points of the outline of the sphere are those of Z² of 1/2 or more (Eq. 109)
+    Z  = ifelse.(Z² .>= 0.5 - 1e-12, sqrt.(max.(Z², 0)), NaN)
     ϕ  = 2 .*atand.(Z.*x./(2*R0), 2 .*Z.^2 .- 1)
-    θ  = asind.(clamp.(Z.*y./R0, -1, 1))
+    θ  = nanasind.(Z.*y./R0)
     return (ϕ=ϕ, θ=θ)
 end

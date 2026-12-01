@@ -23,7 +23,7 @@ this native reference point is `(φ0,θ0)=(0,0)` (the equator), not
 does not apply, the same already-documented situation as for
 conic/cylindrical projections).
 
-Equatorial zone (`|θ| ≤ θ×=asind((K-1)/K)`): a plain cylindrical
+Equatorial zone (`|θ| ≤ θ×=nanasind((K-1)/K)`): a plain cylindrical
 equal-area relation, `x=φ`, `y=(90°K/H)·sinθ` (Eqs. 15-16).
 
 Polar zone (an "interrupted Collignon projection", one right-triangular
@@ -63,7 +63,7 @@ end
 function (f::project{<:HPX})(ϕ::Real, θ::Real)
     p = f.projection
     H, K = p.H, p.K
-    θx = asind((K - 1)/K)
+    θx = nanasind((K - 1)/K)
 
     abs(θ) <= θx && return (ϕ, (90*K/H)*sind(θ))
 
@@ -90,22 +90,23 @@ function (f::deproject{<:HPX})(x::Real, y::Real)
     ylim_pole = 90*(K + 1)/H
     absy = abs(y)
 
-    absy <= ylim_eq && return (x, asind(y*H/(90*K)))
+    absy <= ylim_eq && return (x, nanasind(y*H/(90*K)))
 
-    absy <= ylim_pole ||
-        error("HPX: |y|=$absy exceeds the valid range (>$ylim_pole)")
+    #  the points that are beyond the poles, or outside of the triangle of the facet of the polar zone, have no place on the sphere (WCSLIB has them invalid)
+    absy <= ylim_pole || return (NaN, NaN)
 
     xc = hpxfacetcenter(x, H)
     Δ = hpxcheckerboard(x - xc, x, H, K, y <= 0)
     σ = (K + 1)/2 - absy*H/180
+    abs(Δ) <= σ*180/H*(1 + 1e-12) + 1e-12 || return (NaN, NaN)
     if σ == 0.0
         sfac = 1e9
         θ = 90.0
     else
         t = 1 - σ^2/K
-        t < -1 && error("HPX: (x,y)=($x,$y) falls outside the valid polar-facet domain")
+        t < -1 && return (NaN, NaN)
         sfac = 1/σ
-        θ = asind(t)
+        θ = nanasind(t)
     end
     y < 0 && (θ = -θ)
     ϕ = x + Δ*(sfac - 1)
@@ -199,10 +200,12 @@ function (f::deproject{<:XPH})(x::Real, y::Real)
 
     ξ, η = ξ1 + 45, η1 + 90
     absη = abs(η)
-    absη <= 90 || error("XPH: (x,y)=($x,$y) exceeds the valid latitude range")
+    #  the points that are outside of the butterfly (the latitude, or the longitude of the facet) have no place on the sphere (WCSLIB has them invalid)
+    absη <= 90 || return (NaN, NaN)
+    -1e-9 <= ξ <= 90 + 1e-9 || return (NaN, NaN)
 
     if absη <= 45
-        return (ϕbase + ξ, asind(η/67.5))
+        return (ϕbase + ξ, nanasind(η/67.5))
     end
 
     σ = (90 - absη)/45
@@ -214,8 +217,9 @@ function (f::deproject{<:XPH})(x::Real, y::Real)
         ϕbase + 45 + ξ1/σ
     end
 
-    θ = σ < 1e-4 ? 90 - σ*sqrt(2/3)*rad2deg(1) : asind(1 - σ^2/3)
+    θ = σ < 1e-4 ? 90 - σ*sqrt(2/3)*rad2deg(1) : nanasind(1 - σ^2/3)
     η < 0 && (θ = -θ)
+    xr != 0 && yr != 0 && !(-1e-9 <= ϕ - ϕbase <= 90 + 1e-9) && return (NaN, NaN)
     return (ϕ, θ)
 end
 

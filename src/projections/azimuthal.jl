@@ -38,13 +38,10 @@ Greisen 2002, section 5.1.1, Eq. (16)-(19).
 function (f::project{<:Azimuthal})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
-    if abs(p.μ) > 1
-        θx = asind(-1/p.μ)
-        minimum(θ) < θx && error("Azimuthal: native coordinates fall in the region of overlap (θ < asin(-1/μ))")
-    end
     D  = p.μ .+ sind.(θ) .+ cosd.(θ).*cosd.(ϕ).*tand(p.γ)
-    minimum(D) <= 0 && error("Azimuthal: native coordinates fall outside the region visible from the point of perspective")
-    R  = rad2deg(1).*(1 + p.μ).*cosd.(θ)./D
+    #  the points in the region of overlap (θ < asin(-1/μ) if |μ| > 1), and those that the point of perspective cannot see (D ≤ 0), have no place in the plane
+    visible = (D .> 1e-12) .& (abs(p.μ) > 1 ? θ .>= nanasind(-1/p.μ) : true)
+    R  = ifelse.(visible, rad2deg(1).*(1 + p.μ).*cosd.(θ)./D, NaN)
     x  =  R.*sind.(ϕ)
     y  = -R.*secd(p.γ).*cosd.(ϕ)
     return (x=x, y=y)
@@ -135,29 +132,32 @@ function (f::project{<:AzimuthalSlant})(native::NamedTuple)
     zp =  p.μ*sind(p.θc) + 1
 
     D  = zp .- (1 .- sind.(θ))
+    #  the points that the point of perspective cannot see (D ≤ 0) have no place in the plane
+    D  = ifelse.(D .> 0, D, NaN)
     x  =  rad2deg(1).*(zp.*cosd.(θ).*sind.(ϕ) .- xp.*(1 .- sind.(θ)))./D
-    y  = -rad2deg(1).*(zp.*cosd.(θ).*cosd.(ϕ) .- yp.*(1 .- sind.(θ)))./D
+    y  = -rad2deg(1).*(zp.*cosd.(θ).*cosd.(ϕ) .+ yp.*(1 .- sind.(θ)))./D
     return (x=x, y=y)
 end
 
-"Slant zenithal perspective projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
+"Slant zenithal perspective projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator): Eqs. (38)-(44) of Calabretta & Greisen 2002"
 function (f::deproject{<:AzimuthalSlant})(x::Real, y::Real)
-    x, y = x/rad2deg(1), y/rad2deg(1)
+    X, Y = x/rad2deg(1), y/rad2deg(1)
     p = f.projection
     xp = -p.μ*cosd(p.θc)*sind(p.ϕc)
     yp =  p.μ*cosd(p.θc)*cosd(p.ϕc)
     zp =  p.μ*sind(p.θc) + 1
 
-    fwd(ϕ, θ) = begin
-        D = zp - (1 - sind(θ))
-        ( (zp*cosd(θ)*sind(ϕ) - xp*(1 - sind(θ)))/D,
-         -(zp*cosd(θ)*cosd(ϕ) - yp*(1 - sind(θ)))/D)
-    end
-
-    R0  = sqrt(x^2 + y^2)
-    ϕ0  = atand(x, -y)
-    θ0  = atand(1, R0)
-    return newton_deproject(fwd, x, y, ϕ0, θ0)
+    X0, Y0 = (X - xp)/zp, (Y - yp)/zp
+    a = X0^2 + Y0^2 + 1
+    b = X0*(X - X0) + Y0*(Y - Y0)
+    c = (X - X0)^2 + (Y - Y0)^2 - 1
+    disc = b^2 - a*c
+    disc < 0 && return (NaN, NaN)
+    # the two values of sin θ that are on the sphere: the one that is closer to 90° is the one that is seen if both are
+    roots = filter(t -> abs(t) <= 1 + 1e-12, ((-b + sqrt(disc))/a, (-b - sqrt(disc))/a))
+    isempty(roots) && return (NaN, NaN)
+    sinθ = clamp(maximum(roots), -1, 1)
+    return (atand(X - X0*(1 - sinθ), -(Y - Y0*(1 - sinθ))), asind(sinθ))
 end
 
 "Slant zenithal perspective projection from planar to native coordinates"
@@ -185,7 +185,8 @@ end
 "Gnomonic projection from native to planar coordinates"
 function (f::project{<:Gnomonic})(native::NamedTuple)
     ϕ, θ = native.ϕ, native.θ
-    R  = rad2deg(1).*cosd.(θ)./sind.(θ)
+    #  the points of the hemisphere that is not visible from the center of the sphere have no place in the plane (WCSLIB has them invalid)
+    R  = ifelse.(θ .> 1e-12, rad2deg(1).*cosd.(θ)./sind.(θ), NaN)
     x  =  R.*sind.(ϕ)
     y  = -R.*cosd.(ϕ)
     return (x=x, y=y)
@@ -247,8 +248,10 @@ SlantOrthographic(ξ::Real, η::Real) = SlantOrthographic(promote(ξ, η)...)
 function (f::project{<:SlantOrthographic})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
-    x  =  rad2deg(1).*(cosd.(θ).*sind.(ϕ) .+ p.ξ.*(1 .- sind.(θ)))
-    y  =  rad2deg(1).*(-cosd.(θ).*cosd.(ϕ) .+ p.η.*(1 .- sind.(θ)))
+    #  the points that face the direction of the projection, (ξ, η, 1), are visible (the hemisphere of θ ≥ 0 if ξ = η = 0)
+    visible = (cosd.(θ).*(p.ξ.*sind.(ϕ) .- p.η.*cosd.(ϕ)) .+ sind.(θ)) .>= -1e-13
+    x  =  ifelse.(visible, rad2deg(1).*(cosd.(θ).*sind.(ϕ) .+ p.ξ.*(1 .- sind.(θ))), NaN)
+    y  =  ifelse.(visible, rad2deg(1).*(-cosd.(θ).*cosd.(ϕ) .+ p.η.*(1 .- sind.(θ))), NaN)
     return (x=x, y=y)
 end
 
@@ -262,14 +265,14 @@ function (f::deproject{<:SlantOrthographic})(world::NamedTuple)
     c  = @. x*x + y*y
 
     disc = @. b*b - 4*a*c
-    z1 = @. (-b + sqrt(disc))/(2a)
-    z2 = @. (-b - sqrt(disc))/(2a)
+    z1 = @. (-b + nansqrt(disc))/(2a)
+    z2 = @. (-b - nansqrt(disc))/(2a)
     valid(z) = 0 <= z <= 2
     z  = map(z1, z2) do z1i, z2i
         valid(z1i) && (!valid(z2i) || z1i < z2i) ? z1i : z2i
     end
 
-    θ  = asind.(1 .- z)
+    θ  = nanasind.(1 .- z)
     ϕ  = atand.(x .- ξ.*z, η.*z .- y)
     return (ϕ=ϕ, θ=θ)
 end
@@ -310,7 +313,7 @@ can approximate almost any other zenithal projection over a limited range.
 See Calabretta & Greisen 2002, section 5.1.7.
 """
 struct ZenithalPolynomial{N,T<:Real} <: AzimuthalProjection
-    "Polynomial coefficients (p0, p1, p2, ...) for R(χ) = p0 + p1χ + p2χ² + ..., χ = 90°-θ. No defaults; must be supplied (p1=1 with all others 0 reduces this to the equidistant projection)"
+    "Polynomial coefficients (p0, p1, p2, ...) for R(χ) = (180°/π)(p0 + p1χ + p2χ² + ...), with the colatitude χ = 90°-θ in radians (Eq. 68 of Calabretta & Greisen 2002). No defaults; must be supplied (p1=1 with all others 0 reduces this to the equidistant projection)"
     p::NTuple{N,T}
 
     function ZenithalPolynomial{N,T}(p::NTuple{N,T}) where {N,T<:Real}
@@ -327,8 +330,8 @@ ZenithalPolynomial(p::Tuple) = ZenithalPolynomial(promote(p...))
 function (f::project{<:ZenithalPolynomial})(native::NamedTuple)
     p = f.projection
     ϕ, θ = native.ϕ, native.θ
-    χ  = 90 .- θ
-    R  = evalpoly.(χ, Ref(p.p))
+    χ  = deg2rad.(90 .- θ)
+    R  = rad2deg(1).*evalpoly.(χ, Ref(p.p))
     x  =  R.*sind.(ϕ)
     y  = -R.*cosd.(ϕ)
     return (x=x, y=y)
@@ -338,7 +341,7 @@ end
 function (f::deproject{<:ZenithalPolynomial})(world::NamedTuple)
     p = f.projection
     x, y = world.x, world.y
-    R  = sqrt.(x.*x .+ y.*y)
+    R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
     ϕ  = atand.(x, -y)
 
     χ  = map(R) do Ri
@@ -352,7 +355,7 @@ function (f::deproject{<:ZenithalPolynomial})(world::NamedTuple)
         end
         χi
     end
-    θ  = 90 .- χ
+    θ  = 90 .- rad2deg.(χ)
     return (ϕ=ϕ, θ=θ)
 end
 
@@ -379,7 +382,7 @@ function (f::deproject{<:ZenithalEqualArea})(world::NamedTuple)
     x, y = world.x, world.y
     R  = sqrt.(x.*x .+ y.*y)./rad2deg(1)
     ϕ  = atand.(x, -y)
-    θ  = 90 .- 2 .*asind.(R./2)
+    θ  = 90 .- 2 .*nanasind.(R./2)
     return (ϕ=ϕ, θ=θ)
 end
 
