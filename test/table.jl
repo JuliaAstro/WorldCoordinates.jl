@@ -24,11 +24,11 @@
     @test inverse(finv) isa lookup
     @test (finv ∘ f)((ψ=1.7,)).ψ ≈ 1.7 atol=1e-9
 
-    # boundary extrapolation (half the boundary spacing beyond Ψ1/ΨK)
+    # boundary extrapolation (half the boundary spacing beyond Ψ1/ΨK); beyond it the pixel is not in the table, and its coordinate is not defined: NaN
     @test f((ψ=0.6,)).C ≈ 6.0    # extrapolating the [1,2)->[10,20) interval
     @test f((ψ=4.5,)).C ≈ 85.0   # extrapolating the [3,4)->[40,70) interval
-    @test_throws ErrorException f((ψ=0.0,))
-    @test_throws ErrorException f((ψ=5.0,))
+    @test isnan(f((ψ=0.0,)).C)
+    @test isnan(f((ψ=5.0,)).C)
 end
 
 @testset "TableLookup M=1, no indexing vector" begin
@@ -39,7 +39,7 @@ end
     @test f((ψ=1.0,)).C == 100.0
     @test f((ψ=1.5,)).C ≈ 150.0
     @test finv((C=150.0,)).ψ ≈ 1.5 atol=1e-9
-    @test_throws ErrorException f((ψ=0.0,))
+    @test isnan(f((ψ=0.0,)).C)
 end
 
 @testset "TableLookup M=1, K=1 (single cell)" begin
@@ -49,7 +49,7 @@ end
     @test f((ψ=1.0,)).C == 42.0
     @test f((ψ=0.6,)).C == 42.0
     @test f((ψ=1.5,)).C == 42.0
-    @test_throws ErrorException f((ψ=1.6,))
+    @test isnan(f((ψ=1.6,)).C)
 end
 
 @testset "TableLookup degenerate repeated index" begin
@@ -58,7 +58,7 @@ end
     C = reshape([10.0, 20.0, 25.0, 40.0], 1, 4)
     f = lookup(TableLookup((Ψ,), C))
 
-    @test_throws ErrorException f((ψ=2.0,))
+    @test isnan(f((ψ=2.0,)).C)
     # intervals not touching the degenerate pair are unaffected
     @test f((ψ=1.5,)).C ≈ 15.0
     @test f((ψ=2.5,)).C ≈ 32.5
@@ -102,4 +102,22 @@ end
     @test inverse(f) isa lookup_inv
     @test inverse(finv) isa lookup
     @test (finv ∘ f)((ψ=(2.3, 1.4),)).ψ |> collect ≈ collect((2.3, 1.4)) atol=1e-6
+end
+
+@testset "TableLookup of a coordinate that is not in the table is NaN" begin
+    f = lookup(TableLookup(([1.0, 2.0, 3.0, 4.0],), reshape([10.0, 20.0, 40.0, 70.0], 1, 4)))
+    finv = inverse(f)
+    @test isnan(finv((C=5.0,)).ψ) && isnan(finv((C=100.0,)).ψ) && isnan(finv((C=NaN,)).ψ)
+    @test isnan(f((ψ=NaN,)).C)
+    # M=2: a pixel outside of the table, and a coordinate that the table does not reach
+    C = zeros(2, 3, 3)
+    for i in 1:3, j in 1:3
+        C[1, i, j], C[2, i, j] = 10.0i, 100.0j
+    end
+    g = lookup(TableLookup((Float64[], Float64[]), C))
+    @test g((ψ=(2.0, 2.0),)).C == (20.0, 200.0)
+    @test all(isnan, g((ψ=(0.0, 2.0),)).C) && all(isnan, g((ψ=(2.0, 9.0),)).C)
+    ginv = inverse(g)
+    @test all(ginv((C=(20.0, 200.0),)).ψ .≈ (2.0, 2.0))
+    @test all(isnan, ginv((C=(1e6, 1e6),)).ψ)
 end

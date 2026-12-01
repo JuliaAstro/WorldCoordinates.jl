@@ -39,7 +39,7 @@ undefined.
 function searchindex(Ψ::AbstractVector{<:Real}, ψ::Real)
     K = length(Ψ)
     if K == 1
-        abs(ψ - Ψ[1]) <= 0.5 || error("searchindex: ψ=$ψ is outside the K=1 extrapolation range Ψ±0.5")
+        abs(ψ - Ψ[1]) <= 0.5 || return oftype(float(ψ), NaN)
         return oftype(float(ψ), 1)
     end
 
@@ -50,7 +50,7 @@ function searchindex(Ψ::AbstractVector{<:Real}, ψ::Real)
 
     lo = Ψs[1] - (Ψs[2] - Ψs[1])/2
     hi = Ψs[K] + (Ψs[K] - Ψs[K-1])/2
-    (lo <= ψs <= hi) || error("searchindex: ψ=$ψ is outside the valid extrapolation range")
+    (lo <= ψs <= hi) || return oftype(float(ψ), NaN)
 
     k = if ψs < Ψs[1]
         1
@@ -63,19 +63,16 @@ function searchindex(Ψ::AbstractVector{<:Real}, ψ::Real)
 
     # Degenerate exact-match cases (Sect. 6.1.2): ψ exactly hits a
     # repeated index value, so the fractional index is ambiguous.
-    Ψk == Ψk1 &&
-        error("searchindex: ψ=$ψ falls in a degenerate (zero-width) interval; result undefined")
-    (ψs == Ψk1 && k+1 < K && Ψs[k+2] == Ψk1) &&
-        error("searchindex: ψ=$ψ exactly matches a degenerate (repeated) index value; result undefined")
-    (ψs == Ψk && k > 1 && Ψs[k-1] == Ψk) &&
-        error("searchindex: ψ=$ψ exactly matches a degenerate (repeated) index value; result undefined")
+    Ψk == Ψk1 && return oftype(float(ψ), NaN)
+    (ψs == Ψk1 && k+1 < K && Ψs[k+2] == Ψk1) && return oftype(float(ψ), NaN)
+    (ψs == Ψk && k > 1 && Ψs[k-1] == Ψk) && return oftype(float(ψ), NaN)
 
     return k + (ψs - Ψk)/(Ψk1 - Ψk)
 end
 
 "Ensure a direct (no indexing vector) axis index lies in the valid extrapolation range, per Sect. 6.1.1."
 function checkdirectindex(ψ::Real, K::Integer)
-    (0.5 <= ψ <= K + 0.5) || error("checkdirectindex: ψ=$ψ is outside the valid range 0.5..$(K+0.5) for an axis with no indexing vector")
+    (0.5 <= ψ <= K + 0.5) || return oftype(float(ψ), NaN)
     return ψ
 end
 
@@ -128,7 +125,7 @@ function searchcoordinate(C::AbstractVector{<:Real}, Ψ::AbstractVector{<:Real},
         Ck == Ck1 && return oftype(float(target), k)
         return k + (target - Ck)/(Ck1 - Ck)
     end
-    error("searchcoordinate: target coordinate $target not found in the table")
+    return oftype(float(target), NaN)
 end
 
 """
@@ -155,9 +152,10 @@ function newton_tableinverse(Cslices::NTuple{M,AbstractArray}, target::NTuple{M,
             Υp, Υn = setindex(Υ, Υ[j] + h, j), setindex(Υ, Υ[j] - h, j)
             SVector(ntuple(m -> (interpvalue(Cslices[m], Tuple(Υp)) - interpvalue(Cslices[m], Tuple(Υn)))/2h, M))
         end)
+        det(J) == 0 && return ntuple(_ -> oftype(float(first(Υ)), NaN), M)
         Υ = Υ - J \ F
     end
-    error("newton_tableinverse: failed to converge within $maxiter iterations")
+    return ntuple(_ -> oftype(float(first(Υ)), NaN), M)
 end
 
 """
@@ -181,6 +179,8 @@ function (f::lookup{M})(nt::NamedTuple) where M
     Υ = ntuple(M) do m
         isempty(tbl.Ψ[m]) ? checkdirectindex(ψ[m], size(tbl.C, m+1)) : searchindex(tbl.Ψ[m], ψ[m])
     end
+    #  a pixel that is not in the table is not defined: NaN
+    any(isnan, Υ) && return M == 1 ? (C = oftype(float(first(Υ)), NaN),) : (C = ntuple(_ -> oftype(float(first(Υ)), NaN), M),)
     C = ntuple(m -> interpvalue(selectdim(tbl.C, 1, m), Υ), M)
     return M == 1 ? (C = C[1],) : (C = C,)
 end
@@ -206,9 +206,11 @@ function (f::lookup_inv{M})(nt::NamedTuple) where M
     else
         Cslices = ntuple(m -> selectdim(tbl.C, 1, m), M)
         Υ0 = ntuple(m -> (size(tbl.C, m+1) + 1)/2, M)
-        newton_tableinverse(Cslices, target, Υ0)
+        Υn = newton_tableinverse(Cslices, target, Υ0)
+        #  (the table is extrapolated by half a cell at most, as the pixels are: a coordinate that is farther is not in it)
+        all(m -> 0.5 <= Υn[m] <= size(tbl.C, m+1) + 0.5, 1:M) ? Υn : ntuple(_ -> oftype(float(first(Υn)), NaN), M)
     end
-    ψ = ntuple(m -> isempty(tbl.Ψ[m]) ? Υ[m] : interpvalue(tbl.Ψ[m], Υ[m]), M)
+    ψ = ntuple(m -> isnan(Υ[m]) ? Υ[m] : isempty(tbl.Ψ[m]) ? Υ[m] : interpvalue(tbl.Ψ[m], Υ[m]), M)
     return M == 1 ? (ψ = ψ[1],) : (ψ = ψ,)
 end
 

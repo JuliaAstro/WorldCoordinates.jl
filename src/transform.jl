@@ -166,7 +166,9 @@ function nativepole(ϕ₀::Real, θ₀::Real, α₀::Real, δ₀::Real, ϕₚ::R
     end
     offset = acosd(argcos)
 
-    δp1, δp2 = base + offset, base - offset
+    #  the two solutions are angles, which are a latitude of the sphere if they are in (-90°, 90°) after they are put in (-180°, 180°]: 330° is -30°
+    wrap(a) = mod(a + 180, 360) - 180
+    δp1, δp2 = wrap(base + offset), wrap(base - offset)
     valid1, valid2 = abs(δp1) < 90 + tol, abs(δp2) < 90 + tol
     !valid1 && !valid2 && error("no valid solution for δₚ")
 

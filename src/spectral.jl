@@ -86,14 +86,13 @@ outputkeys(::redefine{From,To}) where {From,To} = (spectralsymbol(To),)
 
 "Frequency to vacuum wavelength: λ = c/ν. See Greisen et al. 2006, Table 3, Eq. (10)."
 function (f::redefine{Frequency,VacuumWavelen})(nt::NamedTuple)
-    nt.ν == 0 && error("redefine(Frequency, VacuumWavelen): ν = 0 is not a valid frequency")
-    return (λ = SPEED_OF_LIGHT/nt.ν,)
+    #  ν = 0 is not a valid frequency: the wavelength is not defined (NaN)
+    return (λ = nt.ν == 0 ? oftype(float(nt.ν), NaN) : SPEED_OF_LIGHT/nt.ν,)
 end
 
 "Vacuum wavelength to frequency: ν = c/λ. See Greisen et al. 2006, Table 3, Eq. (6)."
 function (f::redefine{VacuumWavelen,Frequency})(nt::NamedTuple)
-    nt.λ == 0 && error("redefine(VacuumWavelen, Frequency): λ = 0 is not a valid wavelength")
-    return (ν = SPEED_OF_LIGHT/nt.λ,)
+    return (ν = nt.λ == 0 ? oftype(float(nt.λ), NaN) : SPEED_OF_LIGHT/nt.λ,)
 end
 
 """
@@ -111,7 +110,8 @@ Apparent radial velocity to frequency, given rest frequency `ν0`:
 """
 function (f::redefine{RadialVelocity,Frequency})(nt::NamedTuple)
     ν0, v = f.rest, nt.v
-    abs(v) == SPEED_OF_LIGHT && error("redefine(RadialVelocity, Frequency): v = ±c is not a valid apparent radial velocity")
+    #  v = ±c is not a valid apparent radial velocity (NaN)
+    abs(v) >= SPEED_OF_LIGHT && return (ν = oftype(float(v), NaN),)
     return (ν = ν0*(SPEED_OF_LIGHT - v)/sqrt(SPEED_OF_LIGHT^2 - v^2),)
 end
 
@@ -130,7 +130,7 @@ Apparent radial velocity to vacuum wavelength, given rest wavelength `λ0`:
 """
 function (f::redefine{RadialVelocity,VacuumWavelen})(nt::NamedTuple)
     λ0, v = f.rest, nt.v
-    abs(v) == SPEED_OF_LIGHT && error("redefine(RadialVelocity, VacuumWavelen): v = ±c is not a valid apparent radial velocity")
+    abs(v) >= SPEED_OF_LIGHT && return (λ = oftype(float(v), NaN),)
     return (λ = λ0*(SPEED_OF_LIGHT + v)/sqrt(SPEED_OF_LIGHT^2 - v^2),)
 end
 
