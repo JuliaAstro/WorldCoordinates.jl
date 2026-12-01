@@ -66,7 +66,8 @@ ConicPerspective(θa::Real, η::Real) = ConicPerspective(promote(θa, η)...)
 coneconstant(p::ConicPerspective) = sind(p.θa)
 
 function radius(p::ConicPerspective, θ::Real)
-    return rad2deg(1)*cosd(p.η)*(cotd(p.θa) - tand(θ - p.θa))
+    #  the parallels that are 90° or more from the parallel of the cone have no place in the plane (WCSLIB has them invalid)
+    return abs(θ - p.θa) < 90 - 1e-9 ? rad2deg(1)*cosd(p.η)*(cotd(p.θa) - tand(θ - p.θa)) : oftype(float(θ), NaN)
 end
 
 function colatitude(p::ConicPerspective, Rθ::Real)
@@ -97,13 +98,13 @@ coneconstant(p::ConicEqualArea) = gamma(p)/2
 function radius(p::ConicEqualArea, θ::Real)
     γ = gamma(p)
     s1s2 = sind(p.θa)^2 - sind(p.η)^2
-    return rad2deg(1)/γ*sqrt(1 + s1s2 - γ*sind(θ))
+    return 2*rad2deg(1)/γ*sqrt(1 + s1s2 - γ*sind(θ))
 end
 
 function colatitude(p::ConicEqualArea, Rθ::Real)
     γ = gamma(p)
     s1s2 = sind(p.θa)^2 - sind(p.η)^2
-    return asind((1 + s1s2 - (γ*Rθ/rad2deg(1))^2)/γ)
+    return nanasind((1 + s1s2)/γ - γ*(Rθ/(2*rad2deg(1)))^2)
 end
 
 """

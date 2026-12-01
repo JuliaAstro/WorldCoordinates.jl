@@ -45,7 +45,7 @@ function (f::deproject{<:CylindricalPerspective})(world::NamedTuple)
     x, y = world.x, world.y
     ϕ = x./p.λ
     k = y./(rad2deg(1)*(p.μ + p.λ))
-    θ = atand.(k, 1) .+ asind.(clamp.(k.*p.μ./sqrt.(k.^2 .+ 1), -1, 1))
+    θ = atand.(k, 1) .+ nanasind.(k.*p.μ./sqrt.(k.^2 .+ 1))
     return (ϕ=ϕ, θ=θ)
 end
 
@@ -81,7 +81,7 @@ function (f::deproject{<:CylindricalEqualArea})(world::NamedTuple)
     p = f.projection
     x, y = world.x, world.y
     ϕ = x
-    θ = asind.(clamp.(p.λ.*y./rad2deg(1), -1, 1))
+    θ = nanasind.(p.λ.*y./rad2deg(1))
     return (ϕ=ϕ, θ=θ)
 end
 

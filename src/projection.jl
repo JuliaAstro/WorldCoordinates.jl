@@ -2,6 +2,12 @@ abstract type AbstractProjection end
 
 const PROJECTION = Dict()
 
+#  The inverse functions of the projections are NaN, and not an error, for a point that is not on the sphere (the planar coordinates are outside the region of the projection), as it is for
+#  WCSLIB: a round-off of 1e-12 at the limits is the limit
+nanasin(x::Real) = abs(x) <= 1 + 1e-12 ? asin(clamp(x, -1, 1)) : oftype(float(x), NaN)
+nanasind(x::Real) = abs(x) <= 1 + 1e-12 ? asind(clamp(x, -1, 1)) : oftype(float(x), NaN)
+nansqrt(x::Real) = x >= -1e-12 ? sqrt(max(x, zero(x))) : oftype(float(x), NaN)
+
 """
 Apply `f(xi, yi)` elementwise over `x` and `y`, returning a pair of vectors
 rather than a vector of pairs, so callers of `project`/`deproject` don't

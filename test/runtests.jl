@@ -28,6 +28,7 @@ const θ = [80.0, 60.0, 45.0, 89.0, 1.0]
     include("transform.jl")
     include("axes.jl")
     include("spectral.jl")
+    include("wcslib.jl")
     include("grism.jl")
     include("table.jl")
     include("distortion.jl")
