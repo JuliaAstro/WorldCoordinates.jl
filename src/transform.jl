@@ -130,7 +130,8 @@ Eq. (8)-(10): Eq. (8) generally admits two solutions for δₚ, of which the
 one closest to `latpole` (default 90°, the "northerly" convention) is
 chosen; where only one solution is valid, `latpole` is ignored. In the
 degenerate case θ₀ = 0, δ₀ = 0, ϕₚ - ϕ₀ = ±90°, δₚ is not determined by
-Eq. (8) at all and `latpole` must be given explicitly, with no default.
+Eq. (8) at all and is `latpole`: Paper II has no default for it there, but WCSLIB
+uses the default of `latpole`, 90°, as it is done here.
 
 See Calabretta & Greisen 2002, section 2.4.
 
@@ -150,11 +151,9 @@ function nativepole(ϕ₀::Real, θ₀::Real, α₀::Real, δ₀::Real, ϕₚ::R
 
     Δϕ = mod(ϕₚ - ϕ₀ + 180, 360) - 180
     if θ₀ == 0 && δ₀ == 0 && abs(Δϕ) == 90
-        latpole === nothing && error(
-            "LATPOLE has no default in the degenerate case θ₀=0, δ₀=0, ϕₚ-ϕ₀=±90°" *
-            " and must be given explicitly")
+        # δp is LATPOLE, which is 90° if it is not given (Paper II has no default here, WCSLIB does)
         # Errata correction 2.6: LATPOLEa outside [-90°,90°] denotes δp=±90°.
-        δₚ = clamp(latpole, -90, 90)
+        δₚ = clamp(latpole === nothing ? oftype(float(δ₀), 90) : latpole, -90, 90)
         return (nativepolelongitude(ϕ₀, θ₀, α₀, δ₀, ϕₚ, δₚ), δₚ)
     end
 

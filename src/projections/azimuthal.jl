@@ -405,7 +405,8 @@ function airyR(θ::Real, θb::Real)
     ξ  = deg2rad(90 - θ)/2
     ξb = deg2rad(90 - θb)/2
     term1 = ξ == 0 ? zero(ξ) : log(cos(ξ))/tan(ξ)
-    term2 = log(cos(ξb))/tan(ξb)^2 * tan(ξ)
+    #  (θb = 90° is the default: log(cos ξb)/tan²ξb is 0/0 at ξb = 0, and its limit is -1/2)
+    term2 = (ξb == 0 ? -one(ξb)/2 : log(cos(ξb))/tan(ξb)^2) * tan(ξ)
     return -2*(term1 + term2)
 end
 
