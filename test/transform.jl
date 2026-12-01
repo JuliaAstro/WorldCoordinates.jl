@@ -133,6 +133,11 @@ end
     # special case 1: δ0 = ±90° makes αp undefined by Eq. (9)-(10), so
     # αp = α0 by convention regardless of the (self-consistent) δp branch
     @test nativepole(0.0, -25.0, 200.0, 90.0, 0.0)[1] == 200.0
+
+    # the two solutions of δp are angles that are put in (-180°, 180°] (330° is -30°), so that the northern and the southern solutions are both there, and LATPOLE chooses between them as it does in WCSLIB
+    @test all(nativepole(0.0, 0.0, 200.0, -60.0, 180.0) .≈ (200.0, 30.0))
+    @test all(nativepole(0.0, 0.0, 200.0, -60.0, 180.0; latpole=-90.0) .≈ (20.0, -30.0))
+    @test all(nativepole(0.0, 0.0, 200.0, -60.0, 180.0; latpole=30.0) .≈ (200.0, 30.0))
     @test nativepole(0.0, -80.0, 200.0, -90.0, 180.0)[1] == 200.0
 
     # special case 6: θ0=0, δ0=0, φp-φ0=±90° leaves δp undetermined by

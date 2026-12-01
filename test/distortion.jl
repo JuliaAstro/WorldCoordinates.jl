@@ -44,8 +44,8 @@ end
     @test gd((2.5,)) ≈ 2.5   # midway between C[2]=1 and C[3]=4
     @test gd((p = 2.5,)) == (δ = 2.5,)
     # no extrapolation is permitted for distortion functions (Sect. 3.4 point 1)
-    @test_throws ErrorException gd((0.0,))
-    @test_throws ErrorException gd((4.1,))
+    @test isnan(gd((0.0,)))
+    @test isnan(gd((4.1,)))
 
     C2 = reshape([0.0,1.0,2.0,10.0,11.0,12.0], 2, 3)
     gd2 = GridDistortion((1.0,1.0), (1.0,1.0), (1.0,1.0), C2)
@@ -75,7 +75,7 @@ end
         @test bsd2((Float64(i), Float64(j))) ≈ C2[i,j] atol=1e-9
     end
 
-    @test_throws ErrorException csd((0.0,))
+    @test isnan(csd((0.0,)))
 end
 
 @testset "Distortions / distort / distort_inv (Sect. 2.1, Eqs. 3-6)" begin

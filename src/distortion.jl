@@ -112,7 +112,7 @@ end
 
 """
 Continuous distortion-array pixel-coordinate index of `p` along each of
-`Nhat` axes (Paper IV, Sect. 3.4, Eq. (16)), erroring if the point falls
+`Nhat` axes (Paper IV, Sect. 3.4, Eq. (16)), NaN (the correction is not defined) if the point falls
 outside the array `C` along any axis — unlike Paper III's `-TAB`,
 Paper IV explicitly forbids extrapolation for distortion functions.
 """
@@ -120,8 +120,7 @@ function distortionindex(crpix::NTuple{Nhat,Real}, cdelt::NTuple{Nhat,Real}, crv
         C::AbstractArray{<:Real,Nhat}, p::NTuple{Nhat,Real}) where Nhat
     return ntuple(Nhat) do n̂
         idx = crpix[n̂] + (p[n̂] - crval[n̂])/cdelt[n̂]
-        (1 <= idx <= size(C, n̂)) ||
-            error("distortion array index $idx outside the valid range [1,$(size(C,n̂))] along axis $n̂")
+        (1 <= idx <= size(C, n̂)) || return oftype(float(idx), NaN)
         idx
     end
 end
@@ -149,6 +148,7 @@ GridDistortion(crpix::NTuple{Nhat,<:Real}, cdelt::NTuple{Nhat,<:Real}, crval::NT
 
 function (f::GridDistortion{Nhat})(p::NTuple{Nhat,Real}) where Nhat
     Υ = distortionindex(f.crpix, f.cdelt, f.crval, f.C, p)
+    any(isnan, Υ) && return oftype(float(first(Υ)), NaN)
     return interpvalue(f.C, Υ)
 end
 function (f::GridDistortion{Nhat})(nt::NamedTuple) where Nhat
@@ -208,6 +208,7 @@ end
 
 function (f::CubicSplineDistortion{Nhat})(p::NTuple{Nhat,Real}) where Nhat
     Υ = distortionindex(f.crpix, f.cdelt, f.crval, f.C, p)
+    any(isnan, Υ) && return oftype(float(first(Υ)), NaN)
     restdims = size(f.C)[2:end]
     reduced = Array{Float64}(undef, restdims...)
     for (k, idx) in enumerate(CartesianIndices(restdims))
@@ -249,6 +250,7 @@ end
 
 function (f::BSplineDistortion{Nhat})(p::NTuple{Nhat,Real}) where Nhat
     Υ = distortionindex(f.crpix, f.cdelt, f.crval, f.C, p)
+    any(isnan, Υ) && return oftype(float(first(Υ)), NaN)
     restdims = size(f.C)[2:end]
     reduced = Array{Float64}(undef, restdims...)
     for (k, idx) in enumerate(CartesianIndices(restdims))
@@ -334,6 +336,7 @@ function newton_distortinverse(Δ::Function, target::AbstractVector{<:Real};
     p = float.(copy(target))
     for _ in 1:maxiter
         F = p .+ Δ(p) .- target
+        any(isnan, F) && return p .* NaN
         maximum(abs, F) < tol && return p
 
         J = zeros(eltype(F), N, N)
@@ -345,7 +348,7 @@ function newton_distortinverse(Δ::Function, target::AbstractVector{<:Real};
         δ = J \ F
         p .-= δ
     end
-    error("newton_distortinverse: failed to converge within $maxiter iterations")
+    return p .* NaN
 end
 
 """
@@ -365,6 +368,7 @@ function newton_distortinverse(Δ::Function, target::StaticVector{N,<:Real};
     p = float.(target)
     for _ in 1:maxiter
         F = p .+ Δ(p) .- target
+        any(isnan, F) && return p .* NaN
         maximum(abs, F) < tol && return p
 
         J = reduce(hcat, ntuple(N) do j
@@ -373,7 +377,7 @@ function newton_distortinverse(Δ::Function, target::StaticVector{N,<:Real};
         end)
         p = p - J \ F
     end
-    error("newton_distortinverse: failed to converge within $maxiter iterations")
+    return p .* NaN
 end
 
 """

@@ -99,16 +99,16 @@ end
     @test_throws ErrorException redefine(Frequency, RadialVelocity, 0.0)
     @test_throws ErrorException redefine(VacuumWavelen, RadialVelocity, 0.0)
 
-    # ν=0 / λ=0 would divide by zero in λ=c/ν / ν=c/λ
-    @test_throws ErrorException redefine(Frequency, VacuumWavelen)((ν=0.0,))
-    @test_throws ErrorException redefine(VacuumWavelen, Frequency)((λ=0.0,))
+    # ν=0 / λ=0 would divide by zero in λ=c/ν / ν=c/λ: not a valid frequency or wavelength, which is NaN
+    @test all(isnan, redefine(Frequency, VacuumWavelen)((ν=0.0,)))
+    @test all(isnan, redefine(VacuumWavelen, Frequency)((λ=0.0,)))
 
-    # v = ±c makes √(c²-v²) = 0
+    # v = ±c makes √(c²-v²) = 0: not a valid apparent radial velocity, which is NaN
     ν0 = 1.420405752e9
     λ0 = 0.211061139
-    @test_throws ErrorException redefine(RadialVelocity, Frequency, ν0)((v=WorldCoordinates.SPEED_OF_LIGHT,))
-    @test_throws ErrorException redefine(RadialVelocity, Frequency, ν0)((v=-WorldCoordinates.SPEED_OF_LIGHT,))
-    @test_throws ErrorException redefine(RadialVelocity, VacuumWavelen, λ0)((v=WorldCoordinates.SPEED_OF_LIGHT,))
+    @test all(isnan, redefine(RadialVelocity, Frequency, ν0)((v=WorldCoordinates.SPEED_OF_LIGHT,)))
+    @test all(isnan, redefine(RadialVelocity, Frequency, ν0)((v=-WorldCoordinates.SPEED_OF_LIGHT,)))
+    @test all(isnan, redefine(RadialVelocity, VacuumWavelen, λ0)((v=WorldCoordinates.SPEED_OF_LIGHT,)))
 end
 
 "central finite-difference derivative of a redefine functor wrt its input field"
