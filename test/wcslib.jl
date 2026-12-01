@@ -116,3 +116,21 @@ onedge(x, y) = abs(abs(y) - 45) < 1e-9 || abs(mod(x, 90) - 45) < 1e-9
     @test all(isnan, deproject(TangentialSphericalCube())((x=330.0, y=0.0)))
     @test deproject(TangentialSphericalCube())((x=-90.0, y=0.0)) == deproject(TangentialSphericalCube())((x=270.0, y=0.0))
 end
+
+@testset "a point that is not valid is NaN, and not an error" begin
+    projections = [Azimuthal(0.5, 20.0), AzimuthalSlant(0.5, 30.0, 60.0), Gnomonic(), Stereographic(), SlantOrthographic(0.1, -0.05), ZenithalEquidistant(), ZenithalPolynomial((0.0, 1.0, 0.0, 0.1)),
+        ZenithalEqualArea(), Airy(45.0), CylindricalPerspective(1.5, 0.8), CylindricalEqualArea(0.9), PlateCarree(), Mercator(), SansonFlamsteed(), Parabolic(), Mollweide(), HammerAitoff(),
+        ConicPerspective(40.0, 15.0), ConicEqualArea(40.0, 15.0), ConicEquidistant(40.0, 15.0), ConicOrthomorphic(40.0, 15.0), BonneEqualArea(35.0), Polyconic(),
+        TangentialSphericalCube(), QuadrilateralizedSphericalCube(), COBESphericalCube(), HPX(4.0, 3.0), XPH()]
+    for projection in projections
+        @test any(isnan, deproject(projection)((x=NaN, y=1.0)))
+        @test any(isnan, deproject(projection)((x=1.0, y=NaN)))
+        @test any(isnan, project(projection)((ϕ=NaN, θ=10.0)))
+        @test any(isnan, project(projection)((ϕ=10.0, θ=NaN)))
+        # (the native latitudes that are not on the sphere of the logarithmic projections)
+        @test any(isnan, project(projection)((ϕ=10.0, θ=91.0))) || !(projection isa Union{Mercator, ConicOrthomorphic, Airy})
+        # (a coordinate that is a number can be that of the point, and the rotation of the sphere makes the point NaN: one of the two is NaN)
+        xy = deproject(projection)((x=[NaN, 1.0, 2.0], y=[1.0, 2.0, NaN]))
+        @test length(xy.ϕ) == 3
+    end
+end

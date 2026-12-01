@@ -57,6 +57,8 @@ sign/branch ambiguities that are error-prone to resolve in closed form.
 function newton_deproject(fwd, x::Real, y::Real, ϕ0::Real, θ0::Real;
     maxiter::Int=100, tol::Real=1e-12, h::Real=1e-6)
 
+    #  a point that is not a number, or that the projection does not reach (it does not converge), is invalid: NaN
+    (isfinite(x) && isfinite(y)) || return oftype(float(x), NaN), oftype(float(x), NaN)
     ϕ, θ = ϕ0, θ0
     for _ in 1:maxiter
         fx, fy = fwd(ϕ, θ)
@@ -72,13 +74,13 @@ function newton_deproject(fwd, x::Real, y::Real, ϕ0::Real, θ0::Real;
         dFxdθ, dFydθ = (fxp2 - fxm2)/2h, (fyp2 - fym2)/2h
 
         det = dFxdϕ*dFydθ - dFxdθ*dFydϕ
-        det == 0 && error("newton_deproject: singular Jacobian while solving for (x,y) = ($x, $y)")
+        (det == 0 || !isfinite(det)) && return oftype(float(x), NaN), oftype(float(x), NaN)
         δϕ = ( Fx*dFydθ - Fy*dFxdθ)/det
         δθ = (-Fx*dFydϕ + Fy*dFxdϕ)/det
         ϕ -= δϕ
         θ -= δθ
     end
-    error("newton_deproject: failed to converge to (x,y) = ($x, $y) within $maxiter iterations")
+    return oftype(float(x), NaN), oftype(float(x), NaN)
 end
 
 "Azimuthal (zenithal) projection from planar to native coordinates, for a single point (internal, reused by the NamedTuple call operator)"
@@ -399,6 +401,7 @@ end
 
 "Radial function for the Airy projection"
 function airyR(θ::Real, θb::Real)
+    abs(θ) <= 90 || return oftype(float(θ), NaN)
     ξ  = deg2rad(90 - θ)/2
     ξb = deg2rad(90 - θb)/2
     term1 = ξ == 0 ? zero(ξ) : log(cos(ξ))/tan(ξ)

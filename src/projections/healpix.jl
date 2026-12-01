@@ -61,6 +61,7 @@ end
 
 "HEALPix projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)"
 function (f::project{<:HPX})(ϕ::Real, θ::Real)
+    (isfinite(ϕ) && isfinite(θ)) || return (NaN, NaN)
     p = f.projection
     H, K = p.H, p.K
     θx = nanasind((K - 1)/K)
@@ -141,6 +142,7 @@ end
 
 "HEALPix butterfly projection from native to planar coordinates, for a single point (internal, reused by the NamedTuple call operator)"
 function (f::project{<:XPH})(ϕ::Real, θ::Real)
+    (isfinite(ϕ) && isfinite(θ)) || return (NaN, NaN)
     χ = mod(ϕ + 180, 360) - 180   # wrap to [-180,180)
     ψ = mod(χ + 180, 90)
 

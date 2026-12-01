@@ -245,7 +245,9 @@ struct rotate{T<:Spherical}
     transform::T
 end
 function (f::rotate)(celest::NamedTuple)
-    α, δ = celest.α, celest.δ
+    #  a coordinate that is not finite, or a latitude that is not on the sphere, is not a point of the sky: it is NaN (the trigonometric functions of an infinite number are errors)
+    valid = isfinite.(celest.α) .& isfinite.(celest.δ) .& (abs.(celest.δ) .<= 90 + 1e-9)
+    α, δ = ifelse.(valid, celest.α, NaN), ifelse.(valid, celest.δ, NaN)
     R = rotationmatrix(f.transform)
     lp, mp, np = cosd.(δ).*cosd.(α), cosd.(δ).*sind.(α), sind.(δ)
     l = R[1,1].*lp .+ R[1,2].*mp .+ R[1,3].*np
