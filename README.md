@@ -1,7 +1,7 @@
 # WorldCoordinates.jl
 
-[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://juliaastro.org/WorldCoordinates/stable/)
-[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://juliaastro.org/WorldCoordinates/dev/)
+[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://juliaastro.org/WorldCoordinates.jl/stable/)
+[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://juliaastro.org/WorldCoordinates.jl/dev/)
 
 [![CI](https://github.com/JuliaAstro/WorldCoordinates.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/JuliaAstro/WorldCoordinates.jl/actions/workflows/CI.yml?query=branch%3Amain)
 [![codecov](https://codecov.io/gh/JuliaAstro/WorldCoordinates.jl/graph/badge.svg)](https://codecov.io/gh/JuliaAstro/WorldCoordinates.jl)
@@ -11,7 +11,7 @@ WorldCoordinates.jl (WC) is a Julia implementation of the Flexible Image Transpo
 specification document and papers I to VI of the WCS specification documents. WC implements the 26 cartographic projection transformations and various other transformations. The
 compose operator, `∘`, and its inverse, `inverse`, can be used to create a transformation pipeline.
 
-The [documentation](https://juliaastro.org/WorldCoordinates/stable/) has the pipelines, the projections, and the reference of the types and functions.
+The [documentation](https://juliaastro.org/WorldCoordinates.jl/stable/) has the pipelines, the projections, and the reference of the types and functions.
 
 ## Installation
 
