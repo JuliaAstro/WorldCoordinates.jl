@@ -14,7 +14,7 @@ makedocs(;
         warn_outdated = true,
         size_threshold_warn = 300 * 2^10,
         size_threshold = 600 * 2^10,
-        canonical = "https://juliaastro.org/WorldCoordinates/stable/",
+        canonical = "https://juliaastro.org/WorldCoordinates.jl/stable/",
     ),
     warnonly = [:missing_docs],
     pages = [
